@@ -22,8 +22,12 @@ export const DUMBBELL_STEP_CHOICES: Record<WeightUnit, DumbbellSteps[]> = {
   lb: [2.5 * KG_PER_LB, 5 * KG_PER_LB],
 };
 
-/** Every dumbbell weight (kg) on the user's rack, lightest first, up to their heaviest (no heaviest set: 100 kg). */
-export function dumbbellRack(s: DumbbellSteps, maxKg?: number | null): number[] {
+/**
+ * Every dumbbell weight (kg) on the user's rack, lightest first, up to their heaviest (no heaviest set: 100 kg).
+ * `anchor`: a weight the user really uses. A step pattern is lined up with it, because many adjustable dumbbells step by
+ * 2.5 kg from an odd start (2, 4.5, 7, 9.5, 12): "every 2.5 kg" must not mean 2.5, 5, 7.5 for them.
+ */
+export function dumbbellRack(s: DumbbellSteps, maxKg?: number | null, anchor?: number | null): number[] {
   if (Array.isArray(s)) {
     const list = cleanWeights(s);
     return maxKg ? list.filter(w => w <= maxKg + 1e-6) : list;
@@ -34,7 +38,10 @@ export function dumbbellRack(s: DumbbellSteps, maxKg?: number | null): number[] 
     for (let w = 1; w <= Math.min(10, top) + 1e-9; w += 1) out.push(w);
     for (let w = 12; w <= top + 1e-9; w += 2) out.push(w);
   } else {
-    for (let w = s; w <= top + 1e-9; w += s) out.push(Math.round(w * 1000) / 1000);
+    // Start of the grid: the anchor's offset within one step (0 means the plain grid s, 2s, ...).
+    const off = anchor != null && anchor > 0 ? Math.round((anchor % s) * 1000) / 1000 : 0;
+    const first = off > 1e-6 && off < s - 1e-6 ? off : s;
+    for (let w = first; w <= top + 1e-9; w += s) out.push(Math.round(w * 1000) / 1000);
   }
   if (maxKg && !out.some(w => Math.abs(w - maxKg) < 1e-6)) out.push(maxKg);
   return out.sort((a, b) => a - b);

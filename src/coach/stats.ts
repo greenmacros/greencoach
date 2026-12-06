@@ -126,7 +126,11 @@ export function muscleTrend(workouts: readonly WorkoutLog[], muscle: Muscle, loo
   return changes.length ? mean(changes) : null;
 }
 
-export interface MuscleFeedback { soreness: number | null; pump: number | null; volume: number | null; joint: number }
+export interface MuscleFeedback {
+  soreness: number | null; pump: number | null; volume: number | null; joint: number;
+  /** Mean of last-set reps / first-set reps on this muscle's exercises (same load, 3+ sets); null if none. */
+  dropoff: number | null;
+}
 
 /** Feedback for a muscle from the logs of the basis week plus soreness records of those workouts. */
 export function muscleFeedback(
@@ -134,17 +138,21 @@ export function muscleFeedback(
 ): MuscleFeedback {
   const end = addDays(weekStartKey, 7);
   const inWeek = workouts.filter(w => w.finishedAt && w.dayKey >= weekStartKey && w.dayKey < end);
-  const pumps: number[] = [], vols: number[] = [];
+  const pumps: number[] = [], vols: number[] = [], drops: number[] = [];
   let joint = 0;
   for (const w of inWeek) for (const e of w.exercises) {
     if (!lookup(e.exerciseId)?.primary.includes(muscle)) continue;
+    // Rep drop-off: last working set against the first, at the same load, over 3+ sets.
+    const work = e.sets.filter(x => x.done && x.type !== "warmup" && (x.reps ?? 0) > 0);
+    const same = work.filter(x => x.weightKg === work[0]?.weightKg && (x.bands ?? []).join() === (work[0]?.bands ?? []).join());
+    if (same.length >= 3) drops.push(same[same.length - 1].reps! / same[0].reps!);
     if (e.pump !== undefined) pumps.push(e.pump);
     if (e.volume !== undefined) vols.push(e.volume);
     if (e.jointPain !== undefined) joint = Math.max(joint, e.jointPain);
   }
   const ids = new Set(inWeek.map(w => w.id));
   const sore = soreness.filter(s => s.muscle === muscle && ids.has(s.workoutId)).map(s => s.level);
-  return { soreness: sore.length ? mean(sore) : null, pump: pumps.length ? mean(pumps) : null, volume: vols.length ? mean(vols) : null, joint };
+  return { soreness: sore.length ? mean(sore) : null, pump: pumps.length ? mean(pumps) : null, volume: vols.length ? mean(vols) : null, joint, dropoff: drops.length ? mean(drops) : null };
 }
 
 export const sessionsInWeek = (workouts: readonly WorkoutLog[], weekStartKey: string) =>

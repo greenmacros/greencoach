@@ -8,7 +8,7 @@ import { clamp, type SessionPerf } from "./stats";
 import type { PlanMode, Reason, SlotState } from "./types";
 import type { Modifiers } from "./volume";
 import { isBandsOnly, nextBandRange, stepUp } from "../bands/bands";
-import { nearestOnRack, stepOnRack } from "../library/dumbbells";
+import { dumbbellRack, nearestOnRack, stepOnRack, type DumbbellSteps } from "../library/dumbbells";
 
 const P = (key: string, params?: Reason["params"]): Reason => ({ key, params });
 const LOWER = ["quadriceps", "hamstrings", "glutes", "lower-back", "calves"];
@@ -53,6 +53,8 @@ export interface LoadCtx {
   dumbbellMaxKg?: number | null;
   /** Every dumbbell weight the user has (kg), lightest first. */
   dumbbellRack?: readonly number[];
+  /** How the dumbbells step; with it the rack is lined up with the weight the user last used (see `dumbbellRack`). */
+  dumbbellSteps?: DumbbellSteps;
   /**
    * Bodyweight exercises: the most extra weight the user can add (belt, vest, plates on the back), in kg.
    * 0 = none (no way to add weight), null = no limit, undefined = not said (then never more than they already use).
@@ -116,7 +118,8 @@ export function planSlot(slot: ExerciseSlot, ex: Exercise, newSets: number, sess
   const dir = isAssisted(ex) ? -1 : 1;
   // Round on the user's own grid: steps of half an increment counted from the weight they actually use (24 kg + 2.5
   // gives 26.5, never 26.25). Without a current weight, the plain grid from zero.
-  const rack = isDumbbellLoad(ex) && ctx.dumbbellRack?.length ? ctx.dumbbellRack : null;
+  const lined = isDumbbellLoad(ex) && typeof ctx.dumbbellSteps === "number" && lastW !== null ? dumbbellRack(ctx.dumbbellSteps, ctx.dumbbellMaxKg, lastW) : null;
+  const rack = isDumbbellLoad(ex) ? (lined?.length ? lined : ctx.dumbbellRack?.length ? ctx.dumbbellRack : null) : null;
   const wRound = (w: number) => {
     if (rack) return nearestOnRack(rack, w); // dumbbells: only weights that exist
     if (!inc) return w;
@@ -173,15 +176,53 @@ export function planSlot(slot: ExerciseSlot, ex: Exercise, newSets: number, sess
     return { ...p, extra: [...p.extra, P("why.load.plateau", { n: cfg.load.plateauSessions })], swapReason: p.swapReason ?? P("why.swap.plateau") };
   };
 
+  // A lighter weight, unless rounding cancels it (then null: the caller holds instead of claiming a back-off). With
+  // coarse weights one step down can be a huge cut (4.5 -> 2 kg is -55%): then, unless joints hurt, the weight stays and
+  // the rep target comes down to what is being done, so the next step up comes from reps.
+  const lighter = (w: number, reason: Reason, swapReason?: Reason): SlotPlan | null => {
+    if (keep === null || w >= keep - 1e-6) return null;
+    if ((keep - w) / keep > cfg.load.maxDropShare && joint < cfg.load.jointHold) {
+      const lo = Math.max(cfg.load.minRepFloor, Math.floor(last.avgReps));
+      if (lo < range.min) {
+        const hi = Math.max(range.max, lo + 4);
+        return { next: { ...base, repMin: lo, repMax: hi, rir: Math.min(ctx.targetRir, rirCap), weightKg: keep, targetReps: lo, bands: lastBands }, reason: P("why.load.rangeDown", { lo, hi, w: fmt(w), u: ctx.unit }), extra };
+      }
+    }
+    return withPlateau(mk(w, ctx.targetRir, range.min, reason, swapReason));
+  };
+
+  // Stuck under the range session after session (same weight, or same band): holding has not worked, so one step
+  // lighter: one whole increment, one dumbbell, or the next lighter band. Also on a cut (reps that never reach the
+  // range protect nothing) and with joint pain (lighter is the better answer to pain than holding).
+  const stuckPlan = (): SlotPlan | null => {
+    const n = cfg.load.stuckBelowSessions;
+    const recent = sessions.slice(-n);
+    if (recent.length < n || !recent.every(x => x.avgReps < range.min)) return null;
+    if (keep !== null) {
+      if (!recent.every(x => x.weightKg !== null && Math.abs(x.weightKg - keep) < 1e-6)) return null;
+      // At least one whole increment (or one dumbbell) down: a half step is often not a weight that exists.
+      let w = wDown(keep, 1 - cfg.load.backoffMin);
+      if (!rack && inc) w = Math.max(0, Math.min(w, Math.round((keep - inc) * 1000) / 1000));
+      return lighter(w, P("why.load.back.stuck", { n, lo: range.min, inc: fmt(keep - w), u: ctx.unit }), joint >= cfg.load.jointHold ? P("why.swap.joint") : undefined);
+    }
+    // Bands: the band before this one in the user's order.
+    const order = ctx.bands ?? [];
+    if (inc !== null || lastBands?.length !== 1 || !recent.every(x => x.bands?.length === 1 && x.bands[0] === lastBands[0])) return null;
+    const i = order.findIndex(b => b.id === lastBands[0]);
+    if (i <= 0) return null;
+    return withPlateau(mk(null, ctx.targetRir, range.min, P("why.load.bandDown", { n, lo: range.min, band: order[i - 1].name }), undefined, [order[i - 1].id]));
+  };
+
   // 1. Joint pain overrides everything.
   if (joint >= cfg.load.jointDrop) return mk(keep === null ? null : wDown(keep, cfg.load.jointDropFactor), ctx.targetRir, range.min, P("why.load.drop.joint", { pct: Math.round((1 - cfg.load.jointDropFactor) * 100) }), P("why.swap.joint"));
-  if (joint >= cfg.load.jointHold) return mk(keep, ctx.targetRir, last.avgReps, P("why.load.hold.joint"), P("why.swap.joint"));
+  if (joint >= cfg.load.jointHold) return stuckPlan() ?? mk(keep, ctx.targetRir, last.avgReps, P("why.load.hold.joint"), P("why.swap.joint"));
 
   // 2. Much harder than planned: back off.
   const hardNote = shortfall >= tolRir + (cutMode ? 1 : 0) || (diff !== undefined && diff >= cfg.load.difficultyHard && shortfall >= 1 && !cutMode);
   if (hardNote && keep !== null) {
     const pct = shortfall >= tolRir + 1 ? cfg.load.backoffMax : cfg.load.backoffMin;
-    return withPlateau(mk(wDown(keep, 1 - pct), ctx.targetRir, range.min, P("why.load.back.rir", { rir: Math.round((avgRir ?? 0) * 10) / 10, target: lastT, pct: Math.round(pct * 1000) / 10 })));
+    const p = lighter(wDown(keep, 1 - pct), P("why.load.back.rir", { rir: Math.round((avgRir ?? 0) * 10) / 10, target: lastT, pct: Math.round(pct * 1000) / 10 }));
+    if (p) return p;
   }
 
   // 3. Below the rep range.
@@ -191,28 +232,23 @@ export function planSlot(slot: ExerciseSlot, ex: Exercise, newSets: number, sess
     const dropAllowed = severe && (!cutMode || gap >= belowGap * 2);
     if (dropAllowed && keep !== null) {
       const pct = cfg.load.backoffMin;
-      return withPlateau(mk(wDown(keep, 1 - pct), ctx.targetRir, range.min, P("why.load.back.below", { lo: range.min, pct: Math.round(pct * 1000) / 10 })));
+      const p = lighter(wDown(keep, 1 - pct), P("why.load.back.below", { lo: range.min, pct: Math.round(pct * 1000) / 10 }));
+      if (p) return p;
     }
-    // Stuck under the range at the same weight session after session: holding has not worked, so go one step lighter
-    // (on a cut too: reps that never reach the range are not protecting anything).
-    const n = cfg.load.stuckBelowSessions;
-    const recent = sessions.slice(-n);
-    const stuck = keep !== null && recent.length >= n && recent.every(x => x.weightKg !== null && Math.abs(x.weightKg - keep) < 1e-6 && x.avgReps < range.min);
-    if (stuck) {
-      // At least one whole increment (or one dumbbell) down: a half step is often not a weight that exists.
-      let w = wDown(keep, 1 - cfg.load.backoffMin);
-      if (!rack && inc) w = Math.max(0, Math.min(w, Math.round((keep - inc) * 1000) / 1000));
-      if (w < keep - 1e-6) return withPlateau(mk(w, ctx.targetRir, range.min, P("why.load.back.stuck", { n, lo: range.min, inc: fmt(keep - w), u: ctx.unit })));
-    }
+    const st = stuckPlan();
+    if (st) return st;
     return withPlateau(mk(keep, ctx.targetRir, range.min, cutMode ? P("why.load.hold.cut") : P("why.load.hold.below", { lo: range.min })));
   }
 
   // 4. Progress the load.
+  // The next weight up is a big jump (light dumbbells: 7 -> 9.5 kg is +36%): wait until every set reaches the top.
+  const upTo = keep === null || inc === null ? null : rack ? stepOnRack(rack, keep, dir) : keep + dir * inc;
+  const bigJump = keep !== null && keep > 0 && upTo !== null && Math.abs(upTo - keep) / keep > cfg.load.bigJumpShare;
   const bigSurplus = surplus >= tolRir && last.avgReps >= range.min;
   let steps = 0;
   if (bigSurplus) steps = 2;
   else if (atTop && (avgRir === null || shortfall <= 1)) steps = 1;
-  else if (m.experience === "beginner" && last.avgReps >= range.min && (avgRir === null ? last.avgReps >= (range.min + range.max) / 2 : surplus >= 0)) steps = 1;
+  else if (m.experience === "beginner" && last.avgReps >= range.min && (avgRir === null ? last.avgReps >= (range.min + range.max) / 2 : surplus >= 0) && !bigJump) steps = 1;
   if (steps > 0 && diff !== undefined && diff <= cfg.load.difficultyEasy) steps += 1;
   if (steps > 0 && surplus >= 1) steps += m.phaseMods.loadBonusSteps;
   steps = Math.min(steps, m.exp.maxLoadSteps + (bigSurplus ? 1 : 0));

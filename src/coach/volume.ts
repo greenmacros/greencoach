@@ -54,6 +54,8 @@ export interface VolumeSignals {
   rejectedRecently: boolean;
   /** Most of last week's sessions began after a poor night's sleep. */
   poorSleep?: boolean;
+  /** Last-set reps / first-set reps at the same load (mean over exercises); low means sets are already fading. */
+  dropoff?: number | null;
 }
 
 export interface VolumeDecision { target: number; reason: Reason; extra: Reason[] }
@@ -97,6 +99,10 @@ export function nextMuscleTarget(muscle: Muscle, b: Band, s: VolumeSignals, m: M
   if (s.rejectedRecently) return hold(P("why.vol.hold.rejected", { muscle: name, n: last }));
   if (s.poorSleep) return hold(P("why.vol.hold.sleep", { muscle: name, n: last }));
   if (m.phaseMods.holdVolume && !belowMev) return hold(P("why.vol.hold.cut", { muscle: name, n: last }));
+  // Reps already fall away set after set (e.g. 10 → 7 at one weight): more sets would mostly add tired, low-quality work.
+  if (s.dropoff != null && s.dropoff <= v.dropoffHold && !belowMev) {
+    return hold(P("why.vol.hold.dropoff", { muscle: name, n: last, pct: Math.round((1 - s.dropoff) * 100) }));
+  }
 
   // 5. Add sets.
   const recovered = s.soreness !== null && s.soreness <= v.soreOk;

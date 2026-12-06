@@ -91,6 +91,7 @@ The **soft cap** (how high plain progression may climb) is MEV + volumeFocus x (
 | Still sore, performance fine | hold | `why.vol.hold.sore` |
 | Performance down (e1RM change <= -2%, x season tolerance) | hold | `why.vol.hold.perf` |
 | Adherence below 60% of planned sessions | hold | `why.vol.hold.adherence` |
+| Reps fade set to set: last set at or under 75% of the first at the same load (3+ sets) | hold | `why.vol.hold.dropoff` |
 | Poor sleep before at least half of last week's sessions (2+ answers) | hold | `why.vol.hold.sleep` |
 | User rejected extra sets in the last 2 weeks | hold | `why.vol.hold.rejected` |
 | Cut phase and at/above MEV | hold | `why.vol.hold.cut` |
@@ -123,11 +124,16 @@ Double progression with RIR correction:
 3. Below the rep range by `belowRangeRepsGap` (2) reps, or at RIR 0 and under range: back off 2.5%;
    a smaller miss holds the weight (always on a cut, unless far below). Stuck under the range at the same weight for
    `stuckBelowSessions` (3) sessions in a row: one whole increment (or one dumbbell) lighter, on a cut too
-   (`why.load.back.stuck`): holding has not worked, and reps that never reach the range protect nothing.
+   (`why.load.back.stuck`): holding has not worked, and reps that never reach the range protect nothing. This also
+   applies with joint pain 2 (lighter beats holding) and to bands (one band lighter, `why.load.bandDown`).
+   Any back-off that would cut more than `maxDropShare` (25%) of the weight (coarse home dumbbells: 4.5 -> 2 kg)
+   keeps the weight and lowers the rep target to what is being done instead (`why.load.rangeDown`), unless joints hurt.
+   A back-off that rounding cancels is reported as a hold, never as a back-off with the same weight.
 4. Progress the load:
    - every working set at the top of the range at (about) the target RIR: +1 increment, reps back to the bottom;
    - RIR at least 2 above target: +2 increments ("bigger jump");
-   - beginners: in range at the target RIR is enough (linear progression);
+   - beginners: in range at the target RIR is enough (linear progression), unless the next weight is more than
+     `bigJumpShare` (20%) heavier: then every set must reach the top first;
    - "too easy" (difficulty 1) +1 step, bulk +1 step when there was reserve; capped by experience
      (`maxLoadSteps`: beginner 2, intermediate 1, advanced 1, +1 when the reserve was large).
 5. Otherwise: same weight, aim for one more rep (capped at the top of the range).
@@ -143,7 +149,8 @@ Bodyweight moves (push-ups, pull-ups, dips): the user says per exercise how much
 never more than they already use (no belt, no vest, no plates on the back is common). At the limit (or with none),
 the rep range moves up like bands, 10-15 → 15-20 → 20-30 (`why.load.bwReps` / `why.load.bwCapReps`, with a hint where
 to allow weight when not said); at 30 reps a harder variation is suggested with swaps (`why.load.bwOutgrown`).
-Dumbbells: from Settings → My equipment, either a step pattern or the exact weights the user has (adjustable
+Dumbbells: a step pattern is lined up with the weight the user really uses ("every 2.5 kg" with 4.5 kg in use means
+2, 4.5, 7, 9.5, 12; adjustable sets often start at an odd weight). From Settings → My equipment, either a step pattern or the exact weights the user has (adjustable
 dumbbells with uneven steps, several sets combined); suggestions and the −/+ buttons use only those. Plateau (no e1RM gain over 4 sessions)
 adds a note and suggests a variation.
 
@@ -197,3 +204,9 @@ pre-fills the target weight. Rejected raises are stored and suppress the same ra
 - `apply.test.ts`: applying, editing, swapping, remembering rejections; every reason key has EN and JA text.
 - `golden.test.ts`: full plans for fixed histories compared with `golden/*.json`. After an intentional rule change,
   run `UPDATE_GOLDEN=1 npx vitest run src/coach` and review the diff.
+
+## Notes about the logs themselves
+
+- No RIR on any working set in the last 14 days (12+ sets): `why.note.noRir`, because effort is then judged from reps alone.
+- Joint pain 2+ on at least 60% of last week's answered exercises (4+ answers): `why.note.jointMany`, explaining that
+  the question is about joints, not muscle burn, and what helps if it really is joint pain.

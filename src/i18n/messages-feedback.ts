@@ -24,7 +24,7 @@ export const FEEDBACK_MESSAGES = {
   "fb.open": { en: "Feedback", ja: "フィードバック" },
   "fb.save": { en: "Save", ja: "保存" },
   "fb.joint": { en: "Joint pain", ja: "関節の痛み" },
-  "fb.jointQ": { en: "How did your joints feel during {name}?", ja: "{name}中、関節の調子はどうでしたか？" },
+  "fb.jointQ": { en: "Joint pain during {name}? (knees, elbows, shoulders, back; not muscle burn)", ja: "{name}中の関節の痛みは？（膝・肘・肩・腰。筋肉の張りや疲れは含みません）" },
   "fb.joint.0": { en: "None", ja: "なし" },
   "fb.joint.1": { en: "Low pain", ja: "軽い痛み" },
   "fb.joint.2": { en: "Moderate pain", ja: "中程度の痛み" },

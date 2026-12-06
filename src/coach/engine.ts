@@ -119,7 +119,7 @@ export function planNextWeek(input: CoachInput): CoachPlan {
       const d = nextMuscleTarget(muscle, band, {
         last, actual: actualMuscleSets(allDone, basisWeek, lookup, cfg).get(muscle) ?? 0, soreness: fb.soreness, pump: fb.pump, volumeFb: fb.volume, joint: fb.joint,
         trend: muscleTrend(perfWorkouts, muscle, lookup, addDays(basisWeek, -7)), adherence: adh, doneSessions: doneN, plannedSessions: plannedN,
-        rejectedRecently: rejectedRecently("muscle", muscle, "sets"), poorSleep,
+        rejectedRecently: rejectedRecently("muscle", muscle, "sets"), poorSleep, dropoff: fb.dropoff,
       }, mm);
       wanted = d.target; reason = d.reason; extra.push(...d.extra);
     }
@@ -157,6 +157,7 @@ export function planNextWeek(input: CoachInput): CoachPlan {
     const plan = planSlot(a.slot, a.exercise, sets, sessions, {
       m: mods, mode, targetRir, unit: profile.weightUnit, restAddSec: season?.restAddSec ?? 0, today, rejectedLoad: rejectedRecently("slot", a.slot.id, "load"), bands: input.bands, dumbbellMaxKg: profile.dumbbellMaxKg ?? null,
       dumbbellRack: profile.dumbbellSteps != null ? dumbbellRack(profile.dumbbellSteps, profile.dumbbellMaxKg) : undefined,
+      dumbbellSteps: profile.dumbbellSteps,
       addedMaxKg: input.addedMax?.(a.exercise.id),
     });
     const lastSession = sessions[sessions.length - 1];
@@ -186,6 +187,15 @@ export function planNextWeek(input: CoachInput): CoachPlan {
   if (adh !== null && adh < cfg.volume.minAdherence && mode === "normal") notes.push({ kind: "warn", reason: P("why.note.adherence", { done: doneN, planned: plannedN }) });
   if (season) for (const n of season.notes) notes.push({ kind: "info", reason: P(`why.${n}`) });
   for (const d of disruptionsIn(targetWeekStart, profile.region)) notes.push({ kind: "info", reason: P(`why.${d.note}`) });
+  // Effort is never logged: the coach can only go by reps.
+  const recentSets = allDone.filter(w => daysBetween(w.dayKey, today) <= 14).flatMap(w => w.exercises.flatMap(e => e.sets.filter(x => x.done && x.type !== "warmup")));
+  if (recentSets.length >= cfg.notes.noRirMinSets && recentSets.every(x => x.rir == null)) notes.push({ kind: "info", reason: P("why.note.noRir") });
+  // Joint pain on most exercises: progress is on hold for all of them; worth a word on what the question means.
+  const jointAnswers = sessionsInWeek(allDone, basisWeek).flatMap(w => w.exercises.map(e => e.jointPain).filter((j): j is NonNullable<typeof j> => j !== undefined));
+  const painful = jointAnswers.filter(j => j >= cfg.load.jointHold).length;
+  if (jointAnswers.length >= cfg.notes.jointManyMin && painful / jointAnswers.length >= cfg.notes.jointManyShare) {
+    notes.push({ kind: "warn", reason: P("why.note.jointMany", { n: painful, of: jointAnswers.length }) });
+  }
   if (profile.phase === "cut") notes.push({ kind: "good", reason: P("why.note.cut") });
   if (input.nutrition) {
     const latest = [...input.bodyWeights].sort((a, b) => a.dayKey.localeCompare(b.dayKey)).at(-1)?.kg ?? null;

@@ -133,6 +133,16 @@ export const COACH_CONFIG = {
     perfDrop: -0.02,
     jointHold: 2,
     jointCut: 3,
+    /** Last set at or below this share of the first set's reps (same load): no sets are added. */
+    dropoffHold: 0.75,
+  },
+
+  notes: {
+    /** Working sets in the last 14 days, none with RIR: suggest logging it. */
+    noRirMinSets: 12,
+    /** Joint pain (moderate or worse) on at least this share of last week's answered exercises (and this many answers). */
+    jointManyShare: 0.6,
+    jointManyMin: 4,
   },
 
   load: {
@@ -150,6 +160,12 @@ export const COACH_CONFIG = {
     backoffMax: 0.05,
     /** Percent drop in reps below the range that triggers a back-off. */
     belowRangeRepsGap: 2,
+    /** A back-off bigger than this share of the weight lowers the rep target instead (coarse dumbbells). */
+    maxDropShare: 0.25,
+    /** Lowest rep target that lowering goes to. */
+    minRepFloor: 5,
+    /** Next weight up more than this share heavier: beginners wait for every set at the top of the range. */
+    bigJumpShare: 0.2,
     /** This many sessions in a row below the rep range at the same weight: back off one step, even on a cut. */
     stuckBelowSessions: 3,
     /** Plateau: no e1RM gain of at least this fraction across the last N sessions. */

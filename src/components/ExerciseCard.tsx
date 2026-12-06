@@ -46,7 +46,9 @@ interface Props {
 export default function ExerciseCard({ log, ex, unit, prev, prSets, index, count, onChange, onSetToggle, onAddSet, onMove, onRemove, onSwap, onFeedback, coach, addedMax, onAddedMax }: Props) {
   const { t, settings, profile } = useApp();
   // Dumbbells with known steps: the weight −/+ jump between dumbbells that exist.
-  const rack = ex && isDumbbellLoad(ex) && profile.dumbbellSteps != null ? dumbbellRack(profile.dumbbellSteps, profile.dumbbellMaxKg) : undefined;
+  // A step pattern is lined up with the weight this exercise uses (2, 4.5, 7 … rather than 2.5, 5, 7.5).
+  const anchor = log.sets.find(x => x.weightKg != null)?.weightKg ?? prev.find(x => x.weightKg != null)?.weightKg ?? null;
+  const rack = ex && isDumbbellLoad(ex) && profile.dumbbellSteps != null ? dumbbellRack(profile.dumbbellSteps, profile.dumbbellMaxKg, anchor) : undefined;
   const [more, setMore] = useState(false);
   const [zoom, setZoom] = useState(false);
   const [skipping, setSkipping] = useState(false);

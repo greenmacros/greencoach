@@ -384,6 +384,54 @@ describe("load progression", () => {
     expect(three.next.weightKg).toBe(10);
   });
 
+  describe("coarse weights and stuck exercises (a home user with 2 / 4.5 / 7 / 9.5 / 12 kg dumbbells)", () => {
+    const DBP = "Dumbbell_Bench_Press";
+    const at = (ex: string, sets: LogSpec["sets"], lo: number, hi: number, n = 1, extra: Partial<LogSpec> = {}) =>
+      Array.from({ length: n }, (_, i) => workout(addDays(week(3 - n + i), 1), [{ ex, sets, target: { repMin: lo, repMax: hi, rir: 2 }, ...extra }], { mesoWeek: 1 }));
+    const prog = (ex: string, lo: number, hi: number) => program([session("A", [{ ex, sets: 3, lo, hi }])], [0, null, null, null, null, null, null]);
+    const home = profile({ experience: "beginner", dumbbellSteps: 2.5, dumbbellMaxKg: 12 });
+
+    it("'every 2.5 kg' is lined up with the weight used: 4.5 -> 7, never 5 or 7.5", () => {
+      const s = slotFor(run(all, { program: prog(DBP, 8, 12), workouts: at(DBP, x3(4.5, 12), 8, 12), profile: home }), DBP);
+      expect(s.next.weightKg).toBe(7);
+    });
+
+    it("a beginner waits for every set at the top before a big jump (7 -> 9.5 is +36%)", () => {
+      const s = slotFor(run(all, { program: prog(DBP, 10, 12), workouts: at(DBP, [[7, 14], [7, 12], [7, 10], [7, 10]], 10, 12), profile: home }), DBP);
+      expect(s.next.weightKg).toBe(7);
+      const top = slotFor(run(all, { program: prog(DBP, 10, 12), workouts: at(DBP, x3(7, 12), 10, 12), profile: home }), DBP);
+      expect(top.next.weightKg).toBe(9.5);
+    });
+
+    it("when one step down is a huge cut, the weight stays and the rep target comes down", () => {
+      const s = slotFor(run(all, { program: prog(CURL, 12, 12), workouts: at(CURL, x3(4.5, 9), 12, 12, 3), profile: home }), CURL);
+      expect(s.reason.key).toBe("why.load.rangeDown");
+      expect(s.next.weightKg).toBe(4.5);
+      expect([s.next.repMin, s.next.repMax]).toEqual([9, 13]);
+      // with joint pain, lighter wins
+      const hurt = slotFor(run(all, { program: prog(CURL, 12, 12), workouts: at(CURL, x3(4.5, 9), 12, 12, 3, { joint: 2 }), profile: home }), CURL);
+      expect(hurt.next.weightKg).toBe(2);
+    });
+
+    it("a band exercise stuck under its range for three sessions goes one band lighter", () => {
+      const bands = [{ id: "yellow", name: "Yellow" }, { id: "red", name: "Red" }, { id: "blue", name: "Blue" }];
+      const ws = at(BANDROW, x3(null, 10), 12, 15, 3);
+      for (const w of ws) w.exercises[0].sets = w.exercises[0].sets.map(x => ({ ...x, bands: ["red"] }));
+      const s = slotFor(run(all, { program: prog(BANDROW, 12, 15), workouts: ws, bands }), BANDROW);
+      expect(s.next.bands).toEqual(["yellow"]);
+      expect(s.reason.key).toBe("why.load.bandDown");
+    });
+  });
+
+  it("notes: no RIR logged lately; joint pain on most exercises", () => {
+    const noRir = run(all, { workouts: history([bench([[80, 8], [80, 8], [80, 8]]), { ex: ROW, sets: [[60, 10], [60, 10], [60, 10]] }], { lower: [{ ex: SQUAT, sets: [[100, 6], [100, 6], [100, 6]] }, { ex: LEGCURL, sets: [[40, 12], [40, 12], [40, 12]] }] }) });
+    expect(noRir.notes.some(n => n.reason.key === "why.note.noRir")).toBe(true);
+    const sore = history([bench(x3(80, 8, 2), { joint: 2 }), { ex: ROW, sets: x3(60, 10, 2), joint: 2 }], { lower: [{ ex: SQUAT, sets: x3(100, 6, 2), joint: 2 }, { ex: LEGCURL, sets: x3(40, 12, 2), joint: 0 }] });
+    const p = run(all, { workouts: sore });
+    expect(p.notes.find(n => n.reason.key === "why.note.jointMany")?.reason.params).toEqual({ n: 3, of: 4 });
+    expect(p.notes.some(n => n.reason.key === "why.note.noRir")).toBe(false);
+  });
+
   it("lb users get lb-sized jumps", () => {
     const s = nextBench(bench(x3(45.359, 10, 2)), { profile: profile({ weightUnit: "lb" }) }); // 100 lb
     expect(s.next.weightKg).toBeCloseTo(47.627, 1); // 105 lb
@@ -557,6 +605,14 @@ describe("weekly volume per muscle", () => {
     const m = muscleFor(run(all, { program: prog, workouts: [workout(week(2), [bench(x3(80, 8, 2))]), workout(addDays(week(2), 3), [bench(x3(80, 8, 2))])] }), "chest");
     expect(m.reason.key).toBe("why.vol.add.default");
     expect(m.delta).toBe(1);
+  });
+
+  it("reps fading set to set (10 -> 7 at one weight) hold volume instead of adding", () => {
+    const prog = program([session("A", [{ ex: BENCH, sets: 5, lo: 6, hi: 10 }]), session("B", [{ ex: INCLINE, sets: 5, lo: 8, hi: 12 }])], [0, null, null, 1, null, null, null]);
+    const fade: LogSpec["sets"] = [[80, 10, 2], [80, 9, 2], [80, 8, 2], [80, 7, 2]];
+    const m = muscleFor(run(all, { program: prog, workouts: [workout(week(2), [bench(fade)]), workout(addDays(week(2), 3), [bench(fade)])] }), "chest");
+    expect(m.reason).toEqual({ key: "why.vol.hold.dropoff", params: { muscle: "chest", n: m.lastSets, pct: 30 } });
+    expect(m.delta).toBe(0);
   });
 
   it("cut phase holds volume above MEV (and still rises to MEV when below)", () => {
