@@ -13,10 +13,13 @@ export function useKeyboardOpen(): boolean {
   useEffect(() => {
     const vv = window.visualViewport;
     const check = () => setOpen(!!vv && vv.height < window.innerHeight * 0.8 && isTextField(document.activeElement));
-    const settle = () => setTimeout(() => {
+    const nudge = () => {
       check();
       if (!isTextField(document.activeElement)) window.scrollTo(window.scrollX, window.scrollY + 1), window.scrollTo(window.scrollX, window.scrollY - 1);
-    }, 120);
+    };
+    // The keyboard takes longer to slide away when the phone is sideways: nudge again until it surely has.
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const settle = () => { for (const ms of [120, 400, 800]) timers.push(setTimeout(nudge, ms)); };
     vv?.addEventListener("resize", check);
     document.addEventListener("focusin", check);
     document.addEventListener("focusout", settle);
@@ -24,6 +27,7 @@ export function useKeyboardOpen(): boolean {
       vv?.removeEventListener("resize", check);
       document.removeEventListener("focusin", check);
       document.removeEventListener("focusout", settle);
+      timers.forEach(clearTimeout);
     };
   }, []);
   return open;

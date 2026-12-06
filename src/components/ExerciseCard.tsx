@@ -17,6 +17,9 @@ import SetRow from "./SetRow";
 import Stepper from "./Stepper";
 import TextInput from "./TextInput";
 import Icon from "./Icon";
+import AddedWeightLimit from "./AddedWeightLimit";
+import { isDumbbellLoad } from "../coach/load";
+import { dumbbellRack } from "../library/dumbbells";
 
 interface Props {
   log: ExerciseLog;
@@ -35,10 +38,15 @@ interface Props {
   onFeedback: () => void;
   /** What the coach changed for this exercise this week. */
   coach?: AutoChange;
+  /** Bodyweight exercises: most extra weight the user can add (kg; 0 none, null no limit, undefined not said). */
+  addedMax?: number | null;
+  onAddedMax?: (kg: number | null | undefined) => void;
 }
 
-export default function ExerciseCard({ log, ex, unit, prev, prSets, index, count, onChange, onSetToggle, onAddSet, onMove, onRemove, onSwap, onFeedback, coach }: Props) {
-  const { t, settings } = useApp();
+export default function ExerciseCard({ log, ex, unit, prev, prSets, index, count, onChange, onSetToggle, onAddSet, onMove, onRemove, onSwap, onFeedback, coach, addedMax, onAddedMax }: Props) {
+  const { t, settings, profile } = useApp();
+  // Dumbbells with known steps: the weight −/+ jump between dumbbells that exist.
+  const rack = ex && isDumbbellLoad(ex) && profile.dumbbellSteps != null ? dumbbellRack(profile.dumbbellSteps, profile.dumbbellMaxKg) : undefined;
   const [more, setMore] = useState(false);
   const [zoom, setZoom] = useState(false);
   const [skipping, setSkipping] = useState(false);
@@ -107,12 +115,13 @@ export default function ExerciseCard({ log, ex, unit, prev, prSets, index, count
         </div>
       ) : <>
       {hintKey && <p className="muted text-xs" style={{ marginBottom: -4 }}><Icon name="info" size="1em" /> {t(hintKey, { bar: unit === "kg" ? "20 kg" : "45 lb" /* standard Olympic bar in each system */ })}</p>}
+      {kind === "addWeight" && onAddedMax && <AddedWeightLimit name={name} unit={unit} value={addedMax} onChange={onAddedMax} />}
       <div className="grid text-xs font-bold uppercase muted" aria-hidden="true" style={{ gridTemplateColumns: "40px minmax(0,1.3fr) minmax(0,1fr) 54px 48px", gap: 4, textAlign: "center" }}>
         <span /><span>{kind === "band" ? t("wk.col.band") : `${t(`wk.col.${kind}`)} (${unit})`}</span><span>{t("wk.col.reps")}</span><span>{t("wk.rir")}</span><span>{t("wk.col.log")}</span>
       </div>
       <ol className="grid">
         {log.sets.map((s, i) => (
-          <SetRow key={s.id} exLog={log} set={s} index={i} unit={unit} step={step} bandMode={kind === "band"} prev={prev[Math.min(i, prev.length - 1)]} isPR={prSets.has(s.id)}
+          <SetRow key={s.id} exLog={log} set={s} index={i} unit={unit} step={step} rack={rack} bandMode={kind === "band"} prev={prev[Math.min(i, prev.length - 1)]} isPR={prSets.has(s.id)}
             onChange={patch => onChange(e => ({
               ...e,
               // A band picked for one set also fills the later, unfinished sets that have none yet.

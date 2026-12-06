@@ -150,6 +150,8 @@ export const COACH_CONFIG = {
     backoffMax: 0.05,
     /** Percent drop in reps below the range that triggers a back-off. */
     belowRangeRepsGap: 2,
+    /** This many sessions in a row below the rep range at the same weight: back off one step, even on a cut. */
+    stuckBelowSessions: 3,
     /** Plateau: no e1RM gain of at least this fraction across the last N sessions. */
     plateauSessions: 4,
     plateauGain: 0.005,

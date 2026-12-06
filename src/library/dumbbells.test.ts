@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dumbbellRack, nearestOnRack, stepOnRack } from "./dumbbells";
+import { cleanWeights, dumbbellRack, nearestOnRack, parseWeights, stepOnRack } from "./dumbbells";
 
 describe("dumbbell rack", () => {
   it("mixed: 1 kg to 10 kg, then 2 kg, capped at the heaviest", () => {
@@ -16,5 +16,30 @@ describe("dumbbell rack", () => {
     expect(stepOnRack(r, 24, 1)).toBe(26);
     expect(stepOnRack(r, 30, 1)).toBe(30);
     expect(stepOnRack(r, 2, -1)).toBe(2);
+  });
+});
+
+describe("exact dumbbell weights (adjustable sets with uneven steps, several sets together)", () => {
+  // a 40 kg set (5..40 in 17 steps) and a 24 kg set (2.5..24 in 15 steps)
+  const A = [5, 7, 9, 11, 13, 15, 19, 21, 23, 25, 27, 29, 32, 34, 36, 38, 40];
+  const B = [2.5, 3.5, 4.5, 5.5, 6.5, 8, 9, 10, 11.5, 13.5, 16, 18, 20.5, 22.5, 24];
+  const rack = dumbbellRack(cleanWeights([...A, ...B]));
+
+  it("merges, sorts and de-duplicates", () => {
+    expect(rack.slice(0, 6)).toEqual([2.5, 3.5, 4.5, 5, 5.5, 6.5]);
+    expect(rack.filter(w => w === 9)).toHaveLength(1);
+    expect(rack.at(-1)).toBe(40);
+  });
+
+  it("steps only to weights that exist", () => {
+    expect(stepOnRack(rack, 11.5, 1)).toBe(13);
+    expect(stepOnRack(rack, 29, 1)).toBe(32);
+    expect(stepOnRack(rack, 11, -1)).toBe(10);
+    expect(nearestOnRack(rack, 30.4)).toBe(29);
+  });
+
+  it("parses typed lists, full-width digits too", () => {
+    expect(parseWeights("2.5, 3.5 4.5;5")).toEqual([2.5, 3.5, 4.5, 5]);
+    expect(parseWeights("１１．５、１３")).toEqual([11.5, 13]);
   });
 });

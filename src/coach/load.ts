@@ -53,10 +53,15 @@ export interface LoadCtx {
   dumbbellMaxKg?: number | null;
   /** Every dumbbell weight the user has (kg), lightest first. */
   dumbbellRack?: readonly number[];
+  /**
+   * Bodyweight exercises: the most extra weight the user can add (belt, vest, plates on the back), in kg.
+   * 0 = none (no way to add weight), null = no limit, undefined = not said (then never more than they already use).
+   */
+  addedMaxKg?: number | null;
 }
 
 /** A dumbbell exercise whose load is the dumbbells (not a barbell or machine that also lists them). */
-const isDumbbellLoad = (ex: Exercise) => ex.equipment.includes("dumbbell") && !ex.equipment.some(e => ["barbell", "smith", "machine", "cable", "ez-bar"].includes(e));
+export const isDumbbellLoad = (ex: Exercise) => ex.equipment.includes("dumbbell") && !ex.equipment.some(e => ["barbell", "smith", "machine", "cable", "ez-bar"].includes(e));
 
 export interface SlotPlan { next: SlotState & { targetReps: number }; reason: Reason; extra: Reason[]; swapReason?: Reason }
 
@@ -94,7 +99,12 @@ export function planSlot(slot: ExerciseSlot, ex: Exercise, newSets: number, sess
   // Long band sets (top of range 20+) only count when close to failure, and people under-guess reps left on them.
   const dbMax = isDumbbellLoad(ex) ? ctx.dumbbellMaxKg ?? null : null;
   const atDbMax = dbMax !== null && last?.weightKg != null && last.weightKg >= dbMax - 1e-6;
-  const rirCap = (isBandsOnly(ex) || atDbMax) && range.max >= 20 ? 1 : Infinity;
+  // Bodyweight moves: extra weight only up to what the user can add; past that, more reps, then a harder variation.
+  const bwLoad = isBodyweightOnly(ex) && !isAssisted(ex) && !isBandsOnly(ex);
+  const bwCapSet = ctx.addedMaxKg !== undefined;
+  const bwCap = !bwLoad ? null : ctx.addedMaxKg === undefined ? Math.max(0, last?.weightKg ?? slot.weightKg ?? 0) : ctx.addedMaxKg;
+  const atBwCap = bwCap !== null && (last?.weightKg ?? 0) >= bwCap - 1e-6;
+  const rirCap = (isBandsOnly(ex) || atDbMax || atBwCap) && range.max >= 20 ? 1 : Infinity;
   const mk = (weightKg: number | null, rir: number, targetReps: number, reason: Reason, swapReason?: Reason, bands: string[] | null = lastBands): SlotPlan =>
     ({ next: { ...base, rir: Math.min(rir, rirCap), weightKg, targetReps: clamp(Math.round(targetReps), range.min, range.max), bands }, reason, extra, swapReason });
 
@@ -150,7 +160,8 @@ export function planSlot(slot: ExerciseSlot, ex: Exercise, newSets: number, sess
   const atTop = last.sets.every(s => s.reps! >= range.max);
   const below = last.avgReps < range.min;
   const cutMode = m.phaseMods.loadDropTolerance > 0;
-  const keep = lastW;
+  // Above a (new) added-weight limit: plan from the limit.
+  const keep = bwCap !== null && lastW !== null && lastW > bwCap + 1e-6 ? (bwCap > 0 ? bwCap : null) : lastW;
 
   let plateau = false;
   if (sessions.length >= cfg.load.plateauSessions) {
@@ -181,6 +192,17 @@ export function planSlot(slot: ExerciseSlot, ex: Exercise, newSets: number, sess
     if (dropAllowed && keep !== null) {
       const pct = cfg.load.backoffMin;
       return withPlateau(mk(wDown(keep, 1 - pct), ctx.targetRir, range.min, P("why.load.back.below", { lo: range.min, pct: Math.round(pct * 1000) / 10 })));
+    }
+    // Stuck under the range at the same weight session after session: holding has not worked, so go one step lighter
+    // (on a cut too: reps that never reach the range are not protecting anything).
+    const n = cfg.load.stuckBelowSessions;
+    const recent = sessions.slice(-n);
+    const stuck = keep !== null && recent.length >= n && recent.every(x => x.weightKg !== null && Math.abs(x.weightKg - keep) < 1e-6 && x.avgReps < range.min);
+    if (stuck) {
+      // At least one whole increment (or one dumbbell) down: a half step is often not a weight that exists.
+      let w = wDown(keep, 1 - cfg.load.backoffMin);
+      if (!rack && inc) w = Math.max(0, Math.min(w, Math.round((keep - inc) * 1000) / 1000));
+      if (w < keep - 1e-6) return withPlateau(mk(w, ctx.targetRir, range.min, P("why.load.back.stuck", { n, lo: range.min, inc: fmt(keep - w), u: ctx.unit })));
     }
     return withPlateau(mk(keep, ctx.targetRir, range.min, cutMode ? P("why.load.hold.cut") : P("why.load.hold.below", { lo: range.min })));
   }
@@ -214,6 +236,21 @@ export function planSlot(slot: ExerciseSlot, ex: Exercise, newSets: number, sess
         };
       }
       return { ...mk(null, Math.min(ctx.targetRir, 1), range.max, P("why.load.bandOutgrown", { n: range.max }), P("why.swap.bandOutgrown")), extra: [...extra, ...kgHint] };
+    }
+    if (bwCap !== null) {
+      const cur = keep ?? 0;
+      if (cur + inc * steps > bwCap + 1e-6) {
+        // Not set yet: say where to allow more weight.
+        const hint = bwCapSet ? [] : [P("why.load.bwLimitHint")];
+        if (cur < bwCap - 1e-6) return withPlateau(mk(bwCap, ctx.targetRir, range.min, P("why.load.bwCapUp", { w: fmt(bwCap), u: ctx.unit })));
+        const w = cur > 0 ? cur : null;
+        const wider = nextBandRange(range.max);
+        if (wider) {
+          const reason = w === null ? P("why.load.bwReps", { lo: wider.min, hi: wider.max }) : P("why.load.bwCapReps", { w: fmt(cur), u: ctx.unit, lo: wider.min, hi: wider.max });
+          return { next: { ...base, repMin: wider.min, repMax: wider.max, rir: wider.max >= 20 ? Math.min(ctx.targetRir, 1) : ctx.targetRir, weightKg: w, targetReps: wider.min, bands: lastBands }, reason, extra: [...extra, ...hint] };
+        }
+        return { ...mk(w, Math.min(ctx.targetRir, 1), range.max, P("why.load.bwOutgrown", { n: range.max }), P("why.swap.bwOutgrown")), extra: [...extra, ...hint] };
+      }
     }
     if (keep === null) return withPlateau(mk(inc, ctx.targetRir, range.min, P("why.load.bw", { inc: fmt(inc), u: ctx.unit })));
     // With the user's rack: the next dumbbell(s) up; none heavier means they are on their heaviest.

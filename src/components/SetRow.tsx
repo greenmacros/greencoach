@@ -16,6 +16,8 @@ interface Props {
   index: number;
   unit: WeightUnit;
   step: number;
+  /** The user's dumbbells (kg, lightest first): −/+ move to the next one that exists. */
+  rack?: readonly number[];
   prev: SetLog | undefined;
   /** Records this set broke (shows a trophy). */
   isPR?: boolean;
@@ -31,7 +33,7 @@ interface Props {
 type Field = "weight" | "reps" | null;
 
 /** One compact line per set: menu | weight | reps | RIR | log. A stepper strip appears under the focused field. */
-export default function SetRow({ exLog, set, index, unit, step, prev, isPR, bandMode, onChange, onToggleDone, onCopy, onAddBelow, onRemove }: Props) {
+export default function SetRow({ exLog, set, index, unit, step, rack, prev, isPR, bandMode, onChange, onToggleDone, onCopy, onAddBelow, onRemove }: Props) {
   const { t, settings } = useApp();
   const [picking, setPicking] = useState(false);
   const [skipping, setSkipping] = useState(false);
@@ -46,8 +48,26 @@ export default function SetRow({ exLog, set, index, unit, step, prev, isPR, band
   const workingIdx = exLog.sets.slice(0, index + 1).filter(s => s.type !== "warmup").length;
   const weightDisp = set.weightKg === null ? null : Number(fmtWeight(set.weightKg, unit));
 
+  /** The next dumbbell that exists, lighter or heavier than the current weight. */
+  const rackNext = (dir: 1 | -1): number | null => {
+    if (!rack?.length) return null;
+    const cur = set.weightKg;
+    if (cur === null) return dir > 0 ? rack[0] : null;
+    const found = dir > 0 ? rack.find(w => w > cur + 1e-6) : [...rack].reverse().find(w => w < cur - 1e-6);
+    return found ?? null;
+  };
+  const stepLabel = (dir: 1 | -1) => {
+    if (field !== "weight") return "1";
+    if (!rack?.length) return String(step);
+    const n = rackNext(dir);
+    return n === null ? "–" : fmtWeight(n, unit);
+  };
+
   const bump = (dir: 1 | -1) => {
-    if (field === "weight") {
+    if (field === "weight" && rack?.length) {
+      const n = rackNext(dir);
+      if (n !== null) onChange({ weightKg: n });
+    } else if (field === "weight") {
       const base = weightDisp ?? 0;
       onChange({ weightKg: fromDisplayWeight(Math.max(0, Math.round((base + dir * step) * 100) / 100), unit) });
     } else if (field === "reps") onChange({ reps: Math.max(0, (set.reps ?? (tgt && workingIdx ? tgt.repMax : 0)) + dir) });
@@ -104,9 +124,9 @@ export default function SetRow({ exLog, set, index, unit, step, prev, isPR, band
       </div>
       {field && (
         <div className="flex gap-2 pb-2" role="group" aria-label={t("wk.stepper", { field: field === "weight" ? t("wk.col.weight") : t("wk.col.reps") })}>
-          <button type="button" className="btn flex-1" onMouseDown={e => e.preventDefault()} aria-label={`− ${label} ${field}`} onClick={() => bump(-1)}>− {field === "weight" ? step : 1}</button>
+          <button type="button" className="btn flex-1" onMouseDown={e => e.preventDefault()} aria-label={`− ${label} ${field}`} onClick={() => bump(-1)}>{rack?.length && field === "weight" ? `◀ ${stepLabel(-1)}` : `− ${stepLabel(-1)}`}</button>
           <span className="muted text-sm self-center text-center" style={{ minWidth: 64 }}>{field === "weight" ? t("wk.col.weight") : t("wk.col.reps")}</span>
-          <button type="button" className="btn flex-1" onMouseDown={e => e.preventDefault()} aria-label={`+ ${label} ${field}`} onClick={() => bump(1)}><Icon name="plus" /> {field === "weight" ? step : 1}</button>
+          <button type="button" className="btn flex-1" onMouseDown={e => e.preventDefault()} aria-label={`+ ${label} ${field}`} onClick={() => bump(1)}>{rack?.length && field === "weight" ? `${stepLabel(1)} ▶` : <><Icon name="plus" /> {stepLabel(1)}</>}</button>
         </div>
       )}
       {menu && (

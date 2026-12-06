@@ -93,7 +93,7 @@ export function useCoach(prog: ProgramApi, lib: LibraryApi, finished: readonly W
     if (!base) return null;
     return makePlan({ program: base, lib, finished, soreness, bodyWeights, rejections, keptSlots, profile, settings, today, targetWeekStart });
   // eslint-disable-next-line react-hooks/exhaustive-deps -- lib is a fresh object each render; its data is what matters
-  }, [baseline, program, lib.ready, lib.all, lib.byId, finished, soreness, bodyWeights, rejections, keptSlots, profile, settings.region, settings.weightUnit, today, targetWeekStart]);
+  }, [baseline, program, lib.ready, lib.all, lib.byId, lib.addedMax, finished, soreness, bodyWeights, rejections, keptSlots, profile, settings.region, settings.weightUnit, today, targetWeekStart]);
 
   const decideNow = useCallback(async (decisions: Map<string, Decision>) => {
     if (!plan || !program || decisions.size === 0) return;

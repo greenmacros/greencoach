@@ -53,6 +53,8 @@ export interface CoachInput {
   nutrition?: import("../nutrition/nutrition").NutritionPlan | null;
   /** Slots the user chose to keep after a drop suggestion, with the day they decided (asked again after a while). */
   keptSlots?: Readonly<Record<string, string>>;
+  /** Bodyweight exercises: most extra weight the user can add, kg (0 none, null no limit, undefined not said). */
+  addedMax?: (exerciseId: string) => number | null | undefined;
   /** The user's bands, lightest first (for band exercises). */
   bands?: readonly { id: string; name: string; kg?: number | null }[];
   lookup: (id: string) => Exercise | undefined;

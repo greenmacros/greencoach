@@ -39,6 +39,9 @@ export interface LibraryApi {
   saveCustom: (input: Omit<CustomExerciseRecord, "id" | "createdAt" | "updatedAt" | "schemaVersion"> & { id?: string }) => Promise<Exercise>;
   removeCustom: (id: string) => Promise<CustomExerciseRecord | undefined>;
   restoreCustom: (rec: CustomExerciseRecord) => Promise<void>;
+  /** Bodyweight exercises: most extra weight the user can add (kg); 0 none, null no limit, undefined not said. */
+  addedMax: (id: string) => number | null | undefined;
+  setAddedMax: (id: string, kg: number | null | undefined) => Promise<void>;
 }
 
 /** Bundled exercises + the user's custom exercises + their favorites/recents. */
@@ -62,6 +65,7 @@ export function useLibrary(): LibraryApi {
   const all = useMemo(() => everything.filter(e => !e.hidden), [everything]);
   const map = useMemo(() => new Map(everything.map(e => [e.id, e])), [everything]);
   const favorites = useMemo(() => new Set([...flags.filter(f => f.favorite).map(f => f.exerciseId), ...customs.filter(c => c.favorite).map(c => c.id)]), [flags, customs]);
+  const addedLimits = useMemo(() => new Map(flags.filter(f => f.addedMaxKg !== undefined).map(f => [f.exerciseId, f.addedMaxKg ?? null])), [flags]);
   const recent = useMemo(() => new Map(flags.filter(f => f.lastUsedAt).map(f => [f.exerciseId, f.lastUsedAt!])), [flags]);
 
   const patchFlag = useCallback(async (exerciseId: string, patch: Partial<ExerciseFlagRecord>) => {
@@ -98,5 +102,14 @@ export function useLibrary(): LibraryApi {
     await reload();
   }, [reload]);
 
-  return { ready: bundled !== null, all, byId: id => map.get(id), favorites, recent, toggleFavorite, markUsed, saveCustom, removeCustom, restoreCustom };
+  const addedMax = useCallback((id: string) => addedLimits.get(id), [addedLimits]);
+  const setAddedMax = useCallback(async (id: string, kg: number | null | undefined) => {
+    const cur = (await repo.get("exercises", FLAG + id)) as unknown as ExerciseFlagRecord | undefined;
+    const next: Partial<ExerciseFlagRecord> = { ...cur };
+    if (kg === undefined) delete next.addedMaxKg; else next.addedMaxKg = kg;
+    await repo.put("exercises", { favorite: false, lastUsedAt: null, ...next, id: FLAG + id, exerciseId: id });
+    await reload();
+  }, [reload]);
+
+  return { ready: bundled !== null, all, byId: id => map.get(id), favorites, recent, toggleFavorite, markUsed, saveCustom, removeCustom, restoreCustom, addedMax, setAddedMax };
 }

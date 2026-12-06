@@ -162,7 +162,7 @@ export default function Workout({ initial, lib, history, onExit, onClose, coachC
   const setsLeft = workout.exercises.reduce((n, e) => n + (e.skip ? 0 : e.sets.filter(s => !s.done && !s.skipped).length), 0);
 
   return (
-    <section className="grid gap-3" style={{ paddingBottom: "calc(14rem + env(safe-area-inset-bottom))" }}>
+    <section className="grid gap-3" style={{ paddingBottom: "calc(var(--dock-h, 14rem) + 1rem)" }}>
       <header className="flex items-center gap-2">
         {editMode
           ? <button className="btn" onClick={cancelEdit}>{t("hist.cancelEdit")}</button>
@@ -213,7 +213,8 @@ export default function Workout({ initial, lib, history, onExit, onClose, coachC
           onAddSet={() => mutate(w => updateExercise(w, log.id, e => addSet(e)))}
           onMove={d => mutate(w => moveExercise(w, log.id, d))}
           onRemove={() => mutate(w => ({ ...w, exercises: w.exercises.filter(e => e.id !== log.id) }))}
-          onSwap={() => setPicker({ swap: log.id })} onFeedback={() => setFbFor(log.id)} />
+          onSwap={() => setPicker({ swap: log.id })} onFeedback={() => setFbFor(log.id)}
+          addedMax={lib.addedMax(log.exerciseId)} onAddedMax={kg => void lib.setAddedMax(log.exerciseId, kg)} />
       ))}
 
       <button className="btn" onClick={() => setPicker({ swap: null })}><Icon name="plus" /> {t("wk.addExercise")}</button>
@@ -258,7 +259,7 @@ export default function Workout({ initial, lib, history, onExit, onClose, coachC
         if (lastDone) mutate(w => updateExercise(w, lastDone.id, e => ({ ...e, restSec: sec })));
       }} />}
       {toast && (
-        <div role="status" className="card fixed left-4 right-4 mx-auto max-w-xl font-semibold" style={{ bottom: "calc(13rem + env(safe-area-inset-bottom))", zIndex: 25, borderColor: "var(--accent)" }}><Icon name="trophy" style={{ color: "var(--accent)" }} /> {toast}</div>
+        <div role="status" className="card fixed left-4 right-4 mx-auto max-w-xl font-semibold" style={{ bottom: "calc(var(--dock-h, 13rem) + 0.5rem)", zIndex: 25, borderColor: "var(--accent)" }}><Icon name="trophy" style={{ color: "var(--accent)" }} /> {toast}</div>
       )}
     </section>
   );

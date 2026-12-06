@@ -147,6 +147,17 @@ test("pick my equipment during setup; the library and the starting plan follow i
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("heading", { name: "My equipment" })).toBeVisible();
   await expect(page.getByRole("group", { name: "My equipment" }).getByRole("button", { name: "Bands" })).toHaveAttribute("aria-pressed", "true");
+
+  // adjustable dumbbells with uneven steps: type every weight (two sets together); the heaviest follows the list
+  await page.getByRole("button", { name: "Exact weights" }).click();
+  await page.getByRole("textbox", { name: /Every dumbbell weight you can use/ }).fill("5 7 9 11 13 15 19, 2.5 3.5 11.5 13.5 16");
+  await expect(page.getByText("12 weights, 2.5 to 19 kg. The coach only suggests these.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Heaviest dumbbell (kg, optional)" })).toHaveCount(0);
+  await page.waitForTimeout(500); // the profile is saved in the background
+  await page.reload();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Exact weights" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("textbox", { name: /Every dumbbell weight you can use/ })).toHaveValue("2.5, 3.5, 5, 7, 9, 11, 11.5, 13, 13.5, 15, 16, 19");
 });
 
 test("quick tour: shown once after setup, swipe through, replay from Settings", async ({ page }) => {

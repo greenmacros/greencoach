@@ -121,7 +121,9 @@ Double progression with RIR correction:
 2. Much harder than planned (reported RIR at least `rirGap` = 2 below the session's target, or difficulty 5 with
    any shortfall): back off 2.5% (5% when 3+ below).
 3. Below the rep range by `belowRangeRepsGap` (2) reps, or at RIR 0 and under range: back off 2.5%;
-   a smaller miss holds the weight.
+   a smaller miss holds the weight (always on a cut, unless far below). Stuck under the range at the same weight for
+   `stuckBelowSessions` (3) sessions in a row: one whole increment (or one dumbbell) lighter, on a cut too
+   (`why.load.back.stuck`): holding has not worked, and reps that never reach the range protect nothing.
 4. Progress the load:
    - every working set at the top of the range at (about) the target RIR: +1 increment, reps back to the bottom;
    - RIR at least 2 above target: +2 increments ("bigger jump");
@@ -134,7 +136,15 @@ Increments (`load.inc`, kg; `load.incLb` for lb users): barbell 2.5 (5 for lower
 EZ bar / Smith 2.5, dumbbells 1 below 12 kg and 2 above, kettlebell 2, cable 2.5, machine 2.5 (5 above 100 kg),
 added load on bodyweight moves 2.5. Results are rounded to half an increment. Band-only exercises are logged by
 the user's own bands (Settings → My bands, lightest first): at the top of the range the coach moves to the next band in
-that order (`why.load.bandNext`), past the heaviest band (or from a combination) it suggests the lightest stronger single band, pair or trio by the optional package kg (`why.load.bandCombo`). With nothing stronger left, the rep range moves up 10-15 → 15-20 → 20-30 with a target of 0-1 RIR (`why.load.bandReps`; lighter loads build muscle about as well as heavy ones when sets end near failure, up to about 30 reps, and people under-guess reps left on long sets). At 30 reps the exercise is "outgrown" (`why.load.bandOutgrown`): the advice is ranked by evidence (pre-stretch the band by standing further from the anchor, which adds tension at long muscle lengths; unilateral work; a heavier band or a dumbbell/cable swap; slow eccentrics and pauses last) with a swap suggestion. Band ranges topping out at 20+ reps always aim for at most 1 RIR; assisted machines progress by reducing assistance. Plateau (no e1RM gain over 4 sessions)
+that order (`why.load.bandNext`), past the heaviest band (or from a combination) it suggests the lightest stronger single band, pair or trio by the optional package kg (`why.load.bandCombo`). With nothing stronger left, the rep range moves up 10-15 → 15-20 → 20-30 with a target of 0-1 RIR (`why.load.bandReps`; lighter loads build muscle about as well as heavy ones when sets end near failure, up to about 30 reps, and people under-guess reps left on long sets). At 30 reps the exercise is "outgrown" (`why.load.bandOutgrown`): the advice is ranked by evidence (pre-stretch the band by standing further from the anchor, which adds tension at long muscle lengths; unilateral work; a heavier band or a dumbbell/cable swap; slow eccentrics and pauses last) with a swap suggestion. Band ranges topping out at 20+ reps always aim for at most 1 RIR; assisted machines progress by reducing assistance.
+
+Bodyweight moves (push-ups, pull-ups, dips): the user says per exercise how much extra weight they can add
+("Extra weight you can add" on the workout card: None, Up to X, No limit). The coach never goes past it. Not said:
+never more than they already use (no belt, no vest, no plates on the back is common). At the limit (or with none),
+the rep range moves up like bands, 10-15 → 15-20 → 20-30 (`why.load.bwReps` / `why.load.bwCapReps`, with a hint where
+to allow weight when not said); at 30 reps a harder variation is suggested with swaps (`why.load.bwOutgrown`).
+Dumbbells: from Settings → My equipment, either a step pattern or the exact weights the user has (adjustable
+dumbbells with uneven steps, several sets combined); suggestions and the −/+ buttons use only those. Plateau (no e1RM gain over 4 sessions)
 adds a note and suggests a variation.
 
 Goal and phase:

@@ -316,6 +316,10 @@ describe("load progression", () => {
     expect(next(10, 12, { dumbbellSteps: "mixed" })).toBe(12);
     // 2.5 kg steps with a heaviest of 25: 22.5 -> 25, then reps go up
     expect(next(22.5, 12, { dumbbellSteps: 2.5, dumbbellMaxKg: 25 })).toBe(25);
+    // an exact list (two adjustable sets): 11.5 -> 13 (from the other set), 29 -> 32
+    const exact = [2.5, 3.5, 4.5, 5, 5.5, 6.5, 7, 8, 9, 10, 11, 11.5, 13, 13.5, 15, 16, 18, 19, 20.5, 21, 22.5, 23, 24, 25, 27, 29, 32, 34, 36, 38, 40];
+    expect(next(11.5, 12, { dumbbellSteps: exact, dumbbellMaxKg: 40 })).toBe(13);
+    expect(next(29, 12, { dumbbellSteps: exact, dumbbellMaxKg: 40 })).toBe(32);
     const top = slotFor(run(all, { program: prog, workouts: at(25, 12), profile: profile({ dumbbellSteps: 2.5, dumbbellMaxKg: 25 }) }), DB);
     expect(top.reason.key).toBe("why.load.dbReps");
   });
@@ -327,11 +331,57 @@ describe("load progression", () => {
     expect(s.next.weightKg).toBe(26.5);
   });
 
-  it("bodyweight lifts at the top of the range suggest adding load", () => {
+  describe("bodyweight lifts at the top of the range", () => {
     const prog = program([session("Pull", [{ ex: PULLUP, sets: 3, lo: 6, hi: 10 }])], [0, null, null, null, null, null, null]);
-    const p = run(all, { program: prog, workouts: [workout(week(2), [{ ex: PULLUP, sets: x3(null, 12, 2), target: { repMin: 6, repMax: 10, rir: 2 } }])] });
-    expect(slotFor(p, PULLUP).next.weightKg).toBe(2.5);
-    expect(slotFor(p, PULLUP).reason.key).toBe("why.load.bw");
+    const at = (w: number | null, reps: number, lo = 6, hi = 10) => [workout(week(2), [{ ex: PULLUP, sets: x3(w, reps, 2), target: { repMin: lo, repMax: hi, rir: 2 } }])];
+    const plan = (ws: ReturnType<typeof at>, addedMax?: number | null, pr = prog) => slotFor(run(all, { program: pr, workouts: ws, addedMax: addedMax === undefined ? undefined : () => addedMax }), PULLUP);
+
+    it("with no limit, add load", () => {
+      const s = plan(at(null, 12), null);
+      expect(s.next.weightKg).toBe(2.5);
+      expect(s.reason.key).toBe("why.load.bw");
+    });
+
+    it("not said: never more than already used; more reps instead, with a hint where to allow weight", () => {
+      const s = plan(at(null, 12));
+      expect(s.next.weightKg).toBeNull();
+      expect([s.next.repMin, s.next.repMax]).toEqual([10, 15]);
+      expect(s.reason.key).toBe("why.load.bwReps");
+      expect(s.extra.some(r => r.key === "why.load.bwLimitHint")).toBe(true);
+      const held = plan(at(5, 10));
+      expect(held.next.weightKg).toBe(5);
+      expect(held.reason.key).toBe("why.load.bwCapReps");
+    });
+
+    it("no way to add weight (0): reps climb 10-15, 15-20, 20-30, then a harder variation", () => {
+      const p15 = program([session("Pull", [{ ex: PULLUP, sets: 3, lo: 10, hi: 15 }])], [0, null, null, null, null, null, null]);
+      expect([plan(at(null, 15, 10, 15), 0, p15).next.repMin, plan(at(null, 15, 10, 15), 0, p15).next.repMax]).toEqual([15, 20]);
+      const p30 = program([session("Pull", [{ ex: PULLUP, sets: 3, lo: 20, hi: 30 }])], [0, null, null, null, null, null, null]);
+      const out = plan(at(null, 30, 20, 30), 0, p30);
+      expect(out.reason.key).toBe("why.load.bwOutgrown");
+      expect(out.next.weightKg).toBeNull();
+      // a set limit means no hint
+      expect(plan(at(null, 12), 0).extra.some(r => r.key === "why.load.bwLimitHint")).toBe(false);
+    });
+
+    it("weight above a new limit of 0 is dropped; a limit is climbed to, never past", () => {
+      expect(plan(at(2.5, 10), 0).next.weightKg).toBeNull();
+      expect(plan(at(5, 10), 6).next.weightKg).toBe(6);
+      expect(plan(at(5, 10), 6).reason.key).toBe("why.load.bwCapUp");
+      expect(plan(at(10, 10), 20).next.weightKg).toBe(12.5);
+    });
+  });
+
+  it("stuck under the rep range at one weight for three sessions backs off, even on a cut", () => {
+    const CURL = "Incline_Dumbbell_Curl";
+    const prog = program([session("Arms", [{ ex: CURL, sets: 2, lo: 10, hi: 15 }])], [0, null, null, null, null, null, null]);
+    const ws = (n: number) => [0, 1, 2].slice(3 - n).map(i => workout(addDays(week(i), 1), [{ ex: CURL, sets: x3(11, 8, 2), target: { repMin: 10, repMax: 15, rir: 2 } }], { mesoWeek: 1 }));
+    const cut = profile({ phase: "cut", goal: "cut" });
+    const two = slotFor(run(all, { program: prog, workouts: ws(2), profile: cut }), CURL);
+    expect(two.next.weightKg).toBe(11); // two sessions: still holding
+    const three = slotFor(run(all, { program: prog, workouts: ws(3), profile: cut }), CURL);
+    expect(three.reason.key).toBe("why.load.back.stuck");
+    expect(three.next.weightKg).toBe(10);
   });
 
   it("lb users get lb-sized jumps", () => {

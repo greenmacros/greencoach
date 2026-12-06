@@ -157,6 +157,7 @@ export function planNextWeek(input: CoachInput): CoachPlan {
     const plan = planSlot(a.slot, a.exercise, sets, sessions, {
       m: mods, mode, targetRir, unit: profile.weightUnit, restAddSec: season?.restAddSec ?? 0, today, rejectedLoad: rejectedRecently("slot", a.slot.id, "load"), bands: input.bands, dumbbellMaxKg: profile.dumbbellMaxKg ?? null,
       dumbbellRack: profile.dumbbellSteps != null ? dumbbellRack(profile.dumbbellSteps, profile.dumbbellMaxKg) : undefined,
+      addedMaxKg: input.addedMax?.(a.exercise.id),
     });
     const lastSession = sessions[sessions.length - 1];
     const lastW = lastSession?.weightKg ?? a.slot.weightKg ?? null;

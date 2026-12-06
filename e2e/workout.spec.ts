@@ -284,8 +284,46 @@ test("the rest timer goes back to ready when it reaches zero (it never sits at 0
   await expect(page.getByRole("timer")).toBeVisible();
   await page.clock.runFor(181_000);
   await expect(page.getByRole("timer")).toHaveCount(0);
-  await page.clock.runFor(5_000);
+  // "Rest over" stays until the next action (looking away for a few seconds must not hide it); a tap hides it
+  await page.clock.runFor(30_000);
+  const done = page.getByRole("button", { name: "Rest over. Next set!" });
+  await expect(done).toBeVisible();
+  await done.click();
   await expect(page.getByText("Rest timer ready")).toBeVisible();
+});
+
+test("a rest that ends while the app is closed says so on return", async ({ page }) => {
+  await startFullBody(page);
+  const sq = page.getByRole("article", { name: "Barbell Squat" });
+  await sq.getByRole("textbox", { name: "Set 1 Reps" }).fill("8");
+  await sq.getByRole("button", { name: "Mark set done: Set 1" }).click();
+  await expect(page.getByRole("timer")).toBeVisible();
+  const now = await page.evaluate(() => Date.now());
+  // the app was closed during the rest: nothing ran meanwhile
+  await page.goto("about:blank");
+  await page.clock.setSystemTime(now + 200_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Resume" }).click();
+  await expect(page.getByRole("button", { name: "Rest over. Next set!" })).toBeVisible();
+});
+
+test("sideways phone: the rest timer is one compact row on the bottom edge", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await startFullBody(page);
+  const sq = page.getByRole("article", { name: "Barbell Squat" });
+  await sq.getByRole("textbox", { name: "Set 1 Reps" }).fill("8");
+  await sq.getByRole("button", { name: "Mark set done: Set 1" }).click();
+  const bar = page.getByRole("region", { name: "Rest timer" });
+  await expect(page.getByRole("timer")).toBeVisible();
+  await page.clock.runFor(1_000);
+  const box = (await bar.boundingBox())!;
+  expect(box.height).toBeLessThan(90);
+  expect(Math.abs(box.y + box.height - 390)).toBeLessThan(2);
+  // rotating back to portrait keeps it on the bottom edge
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.runFor(1_500);
+  const tall = (await bar.boundingBox())!;
+  expect(Math.abs(tall.y + tall.height - 844)).toBeLessThan(2);
 });
 
 test("finish from the bottom of the workout: always available, says how many sets are not done", async ({ page }) => {
@@ -294,4 +332,26 @@ test("finish from the bottom of the workout: always available, says how many set
   await expect(bottom).toBeEnabled();
   await bottom.click();
   await expect(page.getByRole("dialog", { name: "Finish workout" })).toBeVisible();
+});
+
+test("bodyweight exercises: say how much extra weight you can add (none, a limit, or no limit); it is remembered", async ({ page }) => {
+  await startFullBody(page);
+  await page.getByRole("button", { name: "Add exercise" }).click();
+  await page.getByRole("dialog").getByRole("searchbox").fill("pushups");
+  await page.getByRole("dialog").getByRole("listitem").first().click();
+  await page.getByRole("dialog").getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+  const card = page.getByRole("article").last();
+  const toggle = card.getByRole("button", { name: /^Extra weight you can add: not set/ });
+  await toggle.click();
+  await card.getByRole("button", { name: "None", exact: true }).click();
+  await expect(card.getByRole("button", { name: /^Extra weight you can add: None/ })).toBeVisible();
+  // a limit
+  await card.getByRole("button", { name: /^Extra weight you can add/ }).click();
+  await card.getByRole("textbox", { name: "Up to (kg)" }).fill("10");
+  await card.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(card.getByRole("button", { name: /^Extra weight you can add: Up to 10 kg/ })).toBeVisible();
+  await page.clock.runFor(3_000); // let the workout draft autosave
+  await page.reload();
+  await page.getByRole("button", { name: "Resume" }).click();
+  await expect(page.getByRole("article").last().getByRole("button", { name: /^Extra weight you can add: Up to 10 kg/ })).toBeVisible();
 });

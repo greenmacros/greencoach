@@ -83,4 +83,6 @@ export interface ExerciseFlagRecord extends BaseRecord {
   favorite: boolean;
   lastUsedAt: string | null;
   restSec?: number;
+  /** Bodyweight exercises: most extra weight the user can add (kg). 0 = none, null = no limit, absent = not said. */
+  addedMaxKg?: number | null;
 }
