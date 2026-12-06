@@ -18,6 +18,7 @@ import EquipmentEditor from "../components/EquipmentEditor";
 import { applyUpdate, checkForUpdate } from "../pwa";
 import { NutritionCard } from "../components/Nutrition";
 import InstallCard from "../components/InstallCard";
+import CoachUpdateCard from "../components/CoachUpdateCard";
 const Tour = lazy(() => import("../components/Tour"));
 
 type Estimate = Awaited<ReturnType<typeof repo.storageEstimate>>;
@@ -140,6 +141,8 @@ export default function Settings({ lib, prog, workouts }: { lib: LibraryApi; pro
         </div>
         <p className="muted text-sm">{t("settings.coachHint")}</p>
       </div>
+
+      <CoachUpdateCard lib={lib} prog={prog} />
 
       <div className="card grid gap-3" aria-labelledby="data-h">
         <h2 id="data-h" className="font-bold">{t("data.title")}</h2>

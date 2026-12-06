@@ -29,6 +29,7 @@ const Coach = lazy(() => import("./pages/Coach"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Workout = lazy(() => import("./pages/Workout"));
 const Onboarding = lazy(() => import("./pages/Onboarding"));
+const Desk = lazy(() => import("./pages/Desk"));
 const Tour = lazy(() => import("./components/Tour"));
 
 export default function App() {
@@ -45,6 +46,8 @@ export default function App() {
   /** The saved version of a finished session being edited (restored on cancel); null when logging normally. */
   const [editing, setEditing] = useState<WorkoutLog | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [desk, setDesk] = useState(() => location.hash === "#desk");
+  useEffect(() => { const on = () => setDesk(location.hash === "#desk"); window.addEventListener("hashchange", on); return () => window.removeEventListener("hashchange", on); }, []);
 
   const start = async (sessionId: string | null, dayKey: string, sleep?: 1 | 2 | 3) => {
     const program = prog.active;
@@ -133,6 +136,13 @@ export default function App() {
 
   // First run: no settings flag and nothing logged yet. Existing data marks the user as onboarded.
   const firstRun = !settings.onboarded && prog.programs.length === 0 && hist.workouts.length === 0;
+
+  // Coach desk (#desk): the coach's own tool for making a user's update. Not in the menus.
+  if (desk) return (
+    <main className="mx-auto max-w-3xl px-4" style={{ paddingTop: "calc(1rem + env(safe-area-inset-top))" }}>
+      <Suspense fallback={<p className="muted" role="status">…</p>}><Desk lib={lib} /></Suspense>
+    </main>
+  );
   if (!settings.onboarded && !firstRun) void update({ onboarded: true });
 
   return (

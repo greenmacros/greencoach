@@ -44,3 +44,9 @@ React 19 + Vite + TypeScript, Tailwind v4 (with CSS variables for the light/dark
 ## Progress (M7)
 - Charts are small hand-written SVG/HTML components instead of uPlot/Recharts: no dependency weight, exact control of the data-viz rules (2px lines, 8px markers with surface ring, 4px rounded bar ends, recessive grid, crosshair + tooltip with keyboard support, table view for every chart, validated light/dark palettes).
 - Hard sets per muscle use the same weighting as the coach (secondary muscles count half) and are drawn against the user's MEV-MRV band.
+
+## Coach updates without accounts (0.21)
+- A personal coach (the owner, 2–3 users) opens a user's backup on the coach desk (`#desk`, not in the menus), fills in the engine's suggestions, adjusts, writes a note and downloads one file. Uploaded to `public/u/` in the repo, GitHub Pages serves it; the user types their code in Settings → Your coach and applies it after seeing the changes.
+- The repo is public, so the file is AES-GCM encrypted with a key derived from the code (PBKDF2, 150k rounds), and the file name comes from the same derivation: without the code nobody can tell whose file it is or read it. Codes are 10 characters from an unambiguous alphabet.
+- The update carries the user's own program (same ids, so history and the coach keep working) and optionally their dumbbell weights. Applying warns when the program was changed on the phone after the backup was made.
+- No server, no cost, and no Claude needed to make updates: the desk runs the same coach engine as the app.

@@ -40,6 +40,10 @@ export interface Settings extends BaseRecord {
   nutrition?: import("../nutrition/nutrition").NutritionPlan | null;
   /** The user's own resistance bands, lightest first (defaults when missing). */
   bands?: import("../bands/bands").Band[];
+  /** Code their personal coach gave them, for "Update from your coach". */
+  coachCode?: string;
+  /** Id and time of the last coach update applied. */
+  coachUpdateApplied?: { id: string; at: string } | null;
 }
 
 export type Goal = "muscle" | "cut" | "strength" | "maintain" | "recomp";
