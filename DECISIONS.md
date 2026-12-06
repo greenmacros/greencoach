@@ -53,3 +53,9 @@ React 19 + Vite + TypeScript, Tailwind v4 (with CSS variables for the light/dark
 - The repo is public, so the file is AES-GCM encrypted with a key derived from the code (PBKDF2, 150k rounds), and the file name comes from the same derivation: without the code nobody can tell whose file it is or read it. Codes are 10 characters from an unambiguous alphabet.
 - The update carries the user's own program (same ids, so history and the coach keep working) and optionally their dumbbell weights. Applying warns when the program was changed on the phone after the backup was made.
 - No server, no cost, and no Claude needed to make updates: the desk runs the same coach engine as the app.
+
+## Settings as a list of pages (0.24)
+- Settings is one short list: Appearance & units, Profile & goals, My equipment, Workout, Nutrition, Coach, Data & backup, About & safety. Each row shows a one-line summary (e.g. "4 kinds of equipment · 12 dumbbell weights, 2.5–42.5 kg · 5 bands"), so most checks need no tap.
+- My equipment holds the gear, the dumbbell grid and the bands together, with room for the grid.
+- A page is one history entry (no router): the phone's back gesture returns to the list. Entries carry a per-visit token, so entries left by an earlier visit or a reload never reopen a page; a link opened from a page (#nutrition=) keeps it.
+- The install card, the "free for life" line and the version stay on the list itself.

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { skipOnboarding } from "./helpers";
+import { skipOnboarding, openSettings } from "./helpers";
 
 test("log a band exercise by band, and manage my bands", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -27,7 +27,7 @@ test("log a band exercise by band, and manage my bands", async ({ page }) => {
   await page.screenshot({ path: "test-results/band-workout.png" });
   await page.getByRole("button", { name: "Back", exact: true }).click();
 
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openSettings(page, "My equipment");
   const mine = page.getByRole("heading", { name: "My bands" }).locator("..");
   await mine.getByRole("button", { name: "Medium", exact: true }).click();
   await mine.getByRole("textbox").first().fill("Theraband Blue");

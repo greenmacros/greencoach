@@ -1,4 +1,4 @@
-import { skipOnboarding } from "./helpers";
+import { skipOnboarding, openSettings } from "./helpers";
 import { expect, test } from "@playwright/test";
 
 test("library: search, open, favorite, swap, language switch", async ({ page }) => {
@@ -20,7 +20,7 @@ test("library: search, open, favorite, swap, language switch", async ({ page }) 
   await page.keyboard.press("Escape");
 
   // Japanese search + UI switch
-  await page.getByRole("button", { name: "Settings" }).click();
+  await openSettings(page, "Appearance & units");
   await page.getByRole("button", { name: "日本語" }).click();
   await page.getByRole("button", { name: "プログラム" }).click();
   await page.getByRole("button", { name: "ライブラリ", exact: true }).click();

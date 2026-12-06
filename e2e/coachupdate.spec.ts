@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { skipOnboarding } from "./helpers";
+import { skipOnboarding, openSettings } from "./helpers";
 
 test("coach update: the user sends data, the coach desk makes an update, the user gets it with a code", async ({ page }) => {
   await page.goto("/");
@@ -9,7 +9,7 @@ test("coach update: the user sends data, the coach desk makes an update, the use
   await page.getByRole("article").filter({ hasText: "Full body 3×" }).getByRole("button", { name: "Use this template" }).click();
 
   // the user's data, as they would send it
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openSettings(page, "Data & backup");
   const [backup] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export all data" }).click()]);
   const backupPath = await backup.path();
 
@@ -33,7 +33,7 @@ test("coach update: the user sends data, the coach desk makes an update, the use
   await page.route("**/u/*.json", r => r.fulfill({ status: 404, body: "" }));
   await page.route(`**/u/${name}`, r => r.fulfill({ status: 200, contentType: "application/json", body })); // last added wins
   await page.goto("/");
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openSettings(page, "Coach");
   const card = page.getByRole("region", { name: "Your coach" });
   await card.getByRole("textbox", { name: "Code from your coach" }).fill("abcde fgh24");
   await card.getByRole("button", { name: "Get update" }).click();

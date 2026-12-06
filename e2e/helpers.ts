@@ -18,3 +18,9 @@ export async function skipOnboarding(page: Page) {
   await page.getByRole("button", { name: /^(Skip setup|設定をスキップ)$/ }).click();
   await dismissTour(page);
 }
+
+/** Settings → one of its pages (the list shows a title and a summary per page). */
+export async function openSettings(page: Page, title: string) {
+  await page.getByRole("button", { name: /^(Settings|設定)$/ }).click();
+  await page.getByRole("navigation", { name: /^(Settings|設定)$/ }).getByRole("button", { name: new RegExp(`^${title.replace(/[&()]/g, "\\$&")}`) }).click();
+}

@@ -1,4 +1,4 @@
-import { skipOnboarding } from "./helpers";
+import { skipOnboarding, openSettings } from "./helpers";
 import { expect, test } from "@playwright/test";
 
 const MONDAY = new Date(2026, 9, 5, 10, 0, 0);
@@ -75,7 +75,7 @@ test("Japanese coach screen", async ({ page }) => {
   await page.clock.install({ time: MONDAY });
   await page.goto("/");
   await skipOnboarding(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openSettings(page, "Appearance & units");
   await page.getByRole("button", { name: "日本語" }).click();
   await page.getByRole("button", { name: "プログラム", exact: true }).click();
   await page.getByRole("article").filter({ hasText: "上半身／下半身 週4回" }).getByRole("button", { name: "このテンプレートを使う" }).click();
@@ -137,7 +137,7 @@ test("automatic changes can be undone, and 'ask me each week' turns them off", a
   await page.getByRole("button", { name: "Start workout" }).click();
   await expect(page.getByRole("article", { name: "Barbell Squat" }).getByRole("textbox", { name: /^Set 1 Weight/ })).toHaveValue("100");
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openSettings(page, "Coach");
   await page.getByRole("button", { name: "Ask me each week" }).click();
   await expect(page.getByRole("button", { name: "Ask me each week" })).toHaveAttribute("aria-pressed", "true");
 });

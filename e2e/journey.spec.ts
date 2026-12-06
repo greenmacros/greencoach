@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { acceptSafety, dismissTour } from "./helpers";
+import { acceptSafety, dismissTour, openSettings } from "./helpers";
 
 const MONDAY = new Date(2026, 9, 5, 10, 0, 0);
 
@@ -115,8 +115,8 @@ test("the safety notice must be confirmed once, and stays readable in Settings",
   await expect(page.getByRole("dialog", { name: "Before you start" })).toHaveCount(0);
   await page.getByRole("button", { name: "Skip setup" }).click();
   await dismissTour(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "About & safety" })).toBeVisible();
+  await openSettings(page, "About & safety");
+  await expect(page.getByRole("heading", { name: "About & safety" }).first()).toBeVisible();
   await expect(page.getByText(/^Agreed on /)).toBeVisible();
 });
 
@@ -144,8 +144,8 @@ test("pick my equipment during setup; the library and the starting plan follow i
   await page.getByRole("button", { name: "My equipment" }).click();
   await expect(page.getByText("Barbell Bench Press - Medium Grip").first()).toBeVisible();
 
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "My equipment" })).toBeVisible();
+  await openSettings(page, "My equipment");
+  await expect(page.getByRole("heading", { name: "My equipment", level: 1 })).toBeVisible();
   await expect(page.getByRole("group", { name: "My equipment" }).getByRole("button", { name: "Bands" })).toHaveAttribute("aria-pressed", "true");
 
   // adjustable dumbbells with uneven steps: tap every weight on the grid (two sets together); others from the wheel
@@ -166,10 +166,18 @@ test("pick my equipment during setup; the library and the starting plan follow i
   await expect(page.getByRole("textbox", { name: "Heaviest dumbbell (kg, optional)" })).toHaveCount(0);
   await page.waitForTimeout(500); // the profile is saved in the background
   await page.reload();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openSettings(page, "My equipment");
   await expect(page.getByRole("button", { name: "Exact weights" })).toHaveAttribute("aria-pressed", "true");
   const ticked = await page.getByRole("group", { name: /Tap every dumbbell weight you have/ }).locator('button[aria-pressed="true"]').allTextContents();
   expect(ticked.map(c => c.trim())).toEqual(["2.5", "3.5", "5", "7", "9", "11", "11.5", "13", "13.5", "15", "19", "42.5"]);
+  // the phone's back gesture returns to the Settings list, which sums each page up
+  await page.goBack();
+  const list = page.getByRole("navigation", { name: "Settings" });
+  await expect(list.getByRole("button", { name: /^My equipment.*12 dumbbell weights, 2\.5–42\.5 kg/ })).toBeVisible();
+  await page.screenshot({ path: "test-results/settings-list.png" });
+  await list.getByRole("button", { name: /^My equipment/ }).click();
+  await page.getByRole("button", { name: "Back to Settings" }).click();
+  await expect(list).toBeVisible();
 });
 
 test("quick tour: shown once after setup, swipe through, replay from Settings", async ({ page }) => {
@@ -188,7 +196,7 @@ test("quick tour: shown once after setup, swipe through, replay from Settings", 
   await page.reload();
   await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Quick tour" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openSettings(page, "About & safety");
   await page.getByRole("button", { name: "Show the quick tour" }).click();
   await expect(page.getByRole("dialog", { name: "Quick tour" }).getByRole("heading", { name: "Your workout of the day" })).toBeVisible();
 });

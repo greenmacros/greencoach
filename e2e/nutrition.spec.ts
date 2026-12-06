@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { acceptSafety, skipOnboarding } from "./helpers";
+import { acceptSafety, skipOnboarding, openSettings } from "./helpers";
 
 /** What GreenMacros puts after #nutrition= (src/lib/greencoach.js there). */
 const encode = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -19,10 +19,11 @@ test("open a GreenMacros link: the planned week is linked and shown in Settings"
   expect(new URL(page.url()).hash).toBe("");
   await page.getByRole("button", { name: "Skip setup" }).click();
   await page.getByRole("dialog", { name: "Quick tour" }).getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openSettings(page, "Nutrition");
   const card = page.getByRole("heading", { name: "Nutrition (GreenMacros)" }).locator("..");
   await expect(card.getByText("2433 kcal")).toBeVisible();
   await expect(card.getByText(/Averages over 3 planned days/)).toBeVisible();
+  await page.getByRole("status").filter({ hasText: "Nutrition plan linked." }).getByRole("button").click();
   await card.getByRole("button", { name: "Unlink" }).click();
   await expect(card.getByText("Not linked yet.")).toBeVisible();
 });
@@ -30,7 +31,7 @@ test("open a GreenMacros link: the planned week is linked and shown in Settings"
 test("paste a GreenMacros link in Settings (home-screen app), and a broken link explains itself", async ({ page }) => {
   await page.goto("/");
   await skipOnboarding(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openSettings(page, "Nutrition");
   const card = page.getByRole("heading", { name: "Nutrition (GreenMacros)" }).locator("..");
   await card.getByRole("textbox", { name: "Paste the GreenMacros link" }).fill(`Week: https://greenmacros.github.io/greencoach/#nutrition=${encode(week)}`);
   await card.getByRole("button", { name: "Open", exact: true }).click();
