@@ -18,25 +18,6 @@ export function parseWeights(text: string): number[] {
 }
 
 /**
- * One typed weight: "2.5", "2,5" (comma as decimal mark), full-width digits. Null unless it is exactly one number:
- * "2.5 3" or "2,5,3" is refused, so a list can never be misread as one weight or the other way round.
- */
-export function parseOneWeight(text: string): number | null {
-  const t = text.normalize("NFKC").trim();
-  if (!/^\d+(?:[.,]\d+)?$/.test(t)) return null;
-  const n = Number(t.replace(",", "."));
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
-
-/** Weights from `from` to `to` every `every` (inclusive, both directions of rounding tolerated); empty when unreasonable. */
-export function weightSeries(from: number, to: number, every: number): number[] {
-  if (!(from > 0) || !(to >= from) || !(every > 0) || (to - from) / every > 60) return [];
-  const out: number[] = [];
-  for (let w = from; w <= to + 1e-6; w += every) out.push(Math.round(w * 1000) / 1000);
-  return out;
-}
-
-/**
  * A gap in an exact list that looks like a typo (25 typed for 2.5): much larger than the usual gap between
  * neighbours. Returns the weights on both sides of the largest such gap, or null.
  */
@@ -48,10 +29,6 @@ export function suspiciousGap(list: readonly number[]): [number, number] | null 
   const i = gaps.indexOf(Math.max(...gaps));
   return gaps[i] > Math.max(6, 4 * median) && list[i + 1] > 2.5 * list[i] ? [list[i], list[i + 1]] : null;
 }
-
-/** Adding `w` to `list` looks off: far heavier or lighter than everything already there. */
-export const farFromList = (list: readonly number[], w: number): boolean =>
-  list.length >= 2 && (w > 2.5 * list[list.length - 1] + 2 || w < list[0] / 2.5 - 1);
 
 export const DUMBBELL_STEP_CHOICES: Record<WeightUnit, DumbbellSteps[]> = {
   kg: ["mixed", 1, 2, 2.5],
