@@ -40,6 +40,8 @@ React 19 + Vite + TypeScript, Tailwind v4 (with CSS variables for the light/dark
 - Pure functions in `src/coach/`, documented rule by rule in `src/coach/README.md`. All constants in `config.ts`; seasons/holidays in a table.
 - First plan with no history keeps a program that is already in the productive range (raises below-MEV muscles, trims above MAV high) instead of resetting everything to MEV, so a chosen template is respected.
 - The first decision in a week freezes a baseline program snapshot so remaining proposals do not shift as you accept items.
+- Coach quality is checked by a closed-loop simulation (0.22), not only by single-week cases: simulated lifters train for months on what the coach prescribes, and rules a good coach never breaks are checked every week (`simulate.ts`). Problems that real backups revealed one by one (weights the user does not own, exercises stuck for months, back and forth between two bands) only show up over time, so this is where new rules are proven before release. The simulator's lifter is deliberately simple (Epley, fixed fatigue per set); a rule change that breaks it is either a coach bug or a simulator gap, and the trace option tells which.
+- Each exercise log keeps the weight the program asked for that day (`target.weightKg`), so the coach can tell "did not have that weight" from "was not asked".
 
 ## Progress (M7)
 - Charts are small hand-written SVG/HTML components instead of uPlot/Recharts: no dependency weight, exact control of the data-viz rules (2px lines, 8px markers with surface ring, 4px rounded bar ends, recessive grid, crosshair + tooltip with keyboard support, table view for every chart, validated light/dark palettes).

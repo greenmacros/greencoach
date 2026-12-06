@@ -24,7 +24,11 @@ export interface SetLog {
   bands?: string[];
 }
 
-export interface ExerciseTarget { sets: number; repMin: number; repMax: number; rir: number }
+export interface ExerciseTarget {
+  sets: number; repMin: number; repMax: number; rir: number;
+  /** The weight the program asked for when the workout started (to tell "did not have that weight" from "not asked"). */
+  weightKg?: number | null;
+}
 
 export interface ExerciseLog {
   id: string;

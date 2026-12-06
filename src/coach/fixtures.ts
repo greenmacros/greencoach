@@ -65,7 +65,7 @@ export interface LogSpec {
   joint?: 0 | 1 | 2 | 3;
   volume?: 1 | 2 | 3 | 4;
   /** The target the user was given that session (defaults to RIR 2, range from sets). */
-  target?: { repMin: number; repMax: number; rir: number };
+  target?: { repMin: number; repMax: number; rir: number; weightKg?: number | null };
 }
 
 export function workout(dayKey: string, logs: LogSpec[], over: Partial<WorkoutLog> = {}): WorkoutLog {

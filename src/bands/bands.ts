@@ -75,6 +75,29 @@ export function nextCombo(ids: readonly string[] | null | undefined, all: readon
 }
 
 /**
+ * One step lighter than `ids`: the strongest single band, pair or trio weaker than it (by package kg); without kg,
+ * the band before it in the user's order, or a combination without its lightest band. Null when nothing is lighter.
+ */
+export function stepDown(ids: readonly string[] | null | undefined, all: readonly { id: string; kg?: number | null }[]): string[] | null {
+  if (!ids?.length) return null;
+  const cur = bandStrength(ids, all);
+  if (cur !== null) {
+    const known = all.filter(b => b.kg != null);
+    const options: { ids: string[]; kg: number }[] = known.map(b => ({ ids: [b.id], kg: b.kg! }));
+    for (let i = 0; i < known.length; i++) for (let j = i + 1; j < known.length; j++) {
+      options.push({ ids: [known[i].id, known[j].id], kg: known[i].kg! + known[j].kg! });
+      for (let k = j + 1; k < known.length; k++) options.push({ ids: [known[i].id, known[j].id, known[k].id], kg: known[i].kg! + known[j].kg! + known[k].kg! });
+    }
+    const lighter = options.filter(o => o.kg < cur - 1e-9).sort((a, b) => b.kg - a.kg || a.ids.length - b.ids.length);
+    return lighter[0]?.ids ?? null;
+  }
+  const pos = (id: string) => all.findIndex(b => b.id === id);
+  if (ids.length > 1) return [...ids].sort((a, b) => pos(a) - pos(b)).slice(1);
+  const i = pos(ids[0]);
+  return i > 0 ? [all[i - 1].id] : null;
+}
+
+/**
  * Rep ranges used once no stronger band is left: 10-15 → 15-20 → 20-30. Sets taken close to failure keep building
  * muscle up to roughly 30 reps (lighter loads grow muscle about as well as heavy ones when sets end near failure),
  * so 30 is the ceiling. Returns null at the ceiling.

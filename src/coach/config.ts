@@ -148,8 +148,8 @@ export const COACH_CONFIG = {
   load: {
     /** Smallest increments in kg by equipment; dumbbells step finer under `dumbbellLight`. */
     inc: { barbell: 2.5, barbellLower: 5, ezBar: 2.5, smith: 2.5, dumbbell: 2, dumbbellLight: 1, cable: 2.5, machine: 2.5, machineHeavy: 5, kettlebell: 2, landmine: 2.5, bodyweightLoad: 2.5 },
-    /** Same increments in lb (converted to kg when the user trains in lb). */
-    incLb: { barbell: 5, barbellLower: 10, ezBar: 5, smith: 5, dumbbell: 5, dumbbellLight: 2.5, cable: 5, machine: 5, machineHeavy: 10, kettlebell: 4, landmine: 5, bodyweightLoad: 5 },
+    /** Same increments in lb (converted to kg when the user trains in lb). Gym dumbbells in lb are 5 lb apart. */
+    incLb: { barbell: 5, barbellLower: 10, ezBar: 5, smith: 5, dumbbell: 5, dumbbellLight: 5, cable: 5, machine: 5, machineHeavy: 10, kettlebell: 4, landmine: 5, bodyweightLoad: 5 },
     dumbbellLightBelowKg: 12,
     lowerHeavyKg: 80,
     machineHeavyKg: 100,
@@ -164,6 +164,8 @@ export const COACH_CONFIG = {
     maxDropShare: 0.25,
     /** Lowest rep target that lowering goes to. */
     minRepFloor: 5,
+    /** Bodyweight moves stuck under their range: the lowest bottom of the range (fewer reps: an easier variation). */
+    bwRepFloor: 3,
     /** Next weight up more than this share heavier: beginners wait for every set at the top of the range. */
     bigJumpShare: 0.2,
     /** This many sessions in a row below the rep range at the same weight: back off one step, even on a cut. */

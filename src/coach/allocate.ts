@@ -35,18 +35,32 @@ function sessionTotal(slots: readonly AllocSlot[], sessionId: string, muscle: Mu
   return t;
 }
 
+/** How far other muscles may go when sets are added: `soft` is what they want (preferred), `hard` is never passed (MRV). */
+export interface OtherLimits { soft: (m: Muscle) => number; hard: (m: Muscle) => number }
+
 /**
  * Move a muscle's weekly set count by `delta` by adding/removing sets on the exercises that train it directly,
  * spreading across sessions and respecting per-exercise and per-session limits. Mutates `slots[].sets`.
- * Returns how many sets could not be placed.
+ * Adding prefers exercises that do not push the other muscles they train past what those want (squats for quads
+ * also add to glutes), and never pushes one past its hard limit. Returns how many sets could not be placed.
  */
-export function applyDelta(slots: AllocSlot[], muscle: Muscle, delta: number, cfg: CoachConfig): number {
+export function applyDelta(slots: AllocSlot[], muscle: Muscle, delta: number, cfg: CoachConfig, limits?: OtherLimits): number {
   const direct = slots.filter(a => a.mult > 0 && a.exercise.primary.includes(muscle));
+  const others = (a: AllocSlot): [Muscle, number][] =>
+    [...a.exercise.primary.map(m => [m, 1] as [Muscle, number]), ...a.exercise.secondary.map(m => [m, cfg.secondaryWeight] as [Muscle, number])].filter(([m]) => m !== muscle);
+  const within = (a: AllocSlot, cur: Map<Muscle, number>, lim: (m: Muscle) => number) =>
+    others(a).every(([m, w]) => (cur.get(m) ?? 0) + w * Math.max(1, a.mult) <= lim(m) + 1e-9);
   let left = Math.abs(delta);
   while (left > 0) {
     let pick: AllocSlot | undefined;
     if (delta > 0) {
-      const ok = direct.filter(a => a.sets < cfg.volume.maxSetsPerExercise && sessionTotal(slots, a.sessionId, muscle, cfg) + 1 <= cfg.volume.sessionCap);
+      let ok = direct.filter(a => a.sets < cfg.volume.maxSetsPerExercise && sessionTotal(slots, a.sessionId, muscle, cfg) + 1 <= cfg.volume.sessionCap);
+      if (limits) {
+        const cur = realized(slots, cfg);
+        ok = ok.filter(a => within(a, cur, limits.hard));
+        const kind = ok.filter(a => within(a, cur, limits.soft));
+        if (kind.length) ok = kind;
+      }
       pick = ok.sort((a, b) =>
         sessionTotal(slots, a.sessionId, muscle, cfg) - sessionTotal(slots, b.sessionId, muscle, cfg) || a.sets - b.sets || a.exercise.fatigue - b.exercise.fatigue)[0];
       if (pick) pick.sets += 1;

@@ -129,14 +129,30 @@ export function planNextWeek(input: CoachInput): CoachPlan {
       extra.push(P("why.vol.bwfast", { muscle }));
     }
 
-    let unallocated = 0;
-    if (hasDirect && mode !== "deload") {
-      const current = realized(slots, cfg).get(muscle) ?? 0;
-      const delta = Math.round(wanted - current);
-      unallocated = applyDelta(slots, muscle, delta, cfg) * Math.sign(delta);
-    }
     if (!hasDirect && Math.round(wanted) > Math.round(last)) extra.push(P("why.vol.noDirect", { muscle, n: Math.round(wanted) }));
-    muscleRows.push({ muscle, lastSets: last, newSets: 0, delta: 0, wanted, band, reason, extra, unallocated });
+    muscleRows.push({ muscle, lastSets: last, newSets: 0, delta: 0, wanted, band, reason, extra, unallocated: 0 });
+  }
+  // Place the sets once every muscle's target is known, so adding for one muscle does not quietly push another past
+  // what it wants (or past what it can recover from) through shared exercises. Cuts first: they make room.
+  if (mode !== "deload") {
+    const byMuscle = new Map(muscleRows.map(r => [r.muscle, r]));
+    const start = realized(slots, cfg);
+    const limits = {
+      soft: (m: Muscle) => { const r = byMuscle.get(m); return r ? r.wanted + 0.5 : Infinity; },
+      hard: (m: Muscle) => { const r = byMuscle.get(m); return r ? Math.max(r.band.mrv, start.get(m) ?? 0) : Infinity; },
+    };
+    const order = [...muscleRows].sort((a, b) => (a.wanted - (start.get(a.muscle) ?? 0)) - (b.wanted - (start.get(b.muscle) ?? 0)));
+    for (const r of order) {
+      if (!slots.some(a => a.mult > 0 && a.exercise.primary.includes(r.muscle))) continue;
+      const current = realized(slots, cfg).get(r.muscle) ?? 0;
+      const delta = Math.round(r.wanted - current);
+      r.unallocated = applyDelta(slots, r.muscle, delta, cfg, limits) * Math.sign(delta);
+    }
+    // Shared exercises left a muscle above its target (bench adds triceps work): fewer sets of its own exercises.
+    for (const r of muscleRows) {
+      const excess = Math.floor((realized(slots, cfg).get(r.muscle) ?? 0) - r.wanted);
+      if (excess >= 1) applyDelta(slots, r.muscle, -excess, cfg);
+    }
   }
   const real = realized(slots, cfg);
   for (const r of muscleRows) {

@@ -28,7 +28,7 @@ export function previousSets(history: readonly WorkoutLog[], exerciseId: string,
 
 /** The slot's sets, pre-filled from the previous session so a repeat set is a single tap. */
 export function buildExerciseLog(slot: ExerciseSlot | null, exerciseId: string, prev: readonly SetLog[], fallbackRest = 120): ExerciseLog {
-  const target: ExerciseTarget | null = slot ? { sets: slot.sets, repMin: slot.repMin, repMax: slot.repMax, rir: slot.rir } : null;
+  const target: ExerciseTarget | null = slot ? { sets: slot.sets, repMin: slot.repMin, repMax: slot.repMax, rir: slot.rir, ...(slot.weightKg != null ? { weightKg: slot.weightKg } : {}) } : null;
   const n = slot?.sets ?? 3;
   const sets = Array.from({ length: n }, (_, i): SetLog => {
     const p = prev[i] ?? prev[prev.length - 1];

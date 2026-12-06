@@ -413,13 +413,129 @@ describe("load progression", () => {
       expect(hurt.next.weightKg).toBe(2);
     });
 
-    it("a band exercise stuck under its range for three sessions goes one band lighter", () => {
-      const bands = [{ id: "yellow", name: "Yellow" }, { id: "red", name: "Red" }, { id: "blue", name: "Blue" }];
-      const ws = at(BANDROW, x3(null, 10), 12, 15, 3);
-      for (const w of ws) w.exercises[0].sets = w.exercises[0].sets.map(x => ({ ...x, bands: ["red"] }));
-      const s = slotFor(run(all, { program: prog(BANDROW, 12, 15), workouts: ws, bands }), BANDROW);
+    const withBands = (ws: ReturnType<typeof at>, ids: string[][]) => { ws.forEach((w, i) => { w.exercises[0].sets = w.exercises[0].sets.map(x => ({ ...x, bands: ids[Math.min(i, ids.length - 1)] })); }); return ws; };
+    const colours = [{ id: "yellow", name: "Yellow" }, { id: "red", name: "Red" }, { id: "blue", name: "Blue" }];
+
+    it("a band exercise just under its range for three sessions goes one band lighter", () => {
+      const ws = withBands(at(BANDROW, x3(null, 11), 12, 15, 3), [["red"]]);
+      const s = slotFor(run(all, { program: prog(BANDROW, 12, 15), workouts: ws, bands: colours }), BANDROW);
       expect(s.next.bands).toEqual(["yellow"]);
       expect(s.reason.key).toBe("why.load.bandDown");
+    });
+
+    it("far under the range on a band: back to a lighter one right away (to the one that worked, if any)", () => {
+      const once = slotFor(run(all, { program: prog(BANDROW, 12, 15), workouts: withBands(at(BANDROW, x3(null, 3), 12, 15), [["blue"]]), bands: colours }), BANDROW);
+      expect(once.reason.key).toBe("why.load.bandBack");
+      expect(once.next.bands).toEqual(["red"]);
+      // with kg: from Medium (10) after failing, back to Light (6) that worked, not the 9 kg pair just under Medium
+      const kg = [{ id: "xl", name: "Extra light", kg: 3 }, { id: "l", name: "Light", kg: 6 }, { id: "m", name: "Medium", kg: 10 }];
+      const ws = withBands(at(BANDROW, x3(null, 15), 12, 15, 2), [["l"], ["m"]]);
+      ws[1].exercises[0].sets = ws[1].exercises[0].sets.map(x => ({ ...x, reps: 2 }));
+      const back = slotFor(run(all, { program: prog(BANDROW, 12, 15), workouts: ws, bands: kg }), BANDROW);
+      expect(back.next.bands).toEqual(["l"]);
+    });
+
+    it("a stuck band combination steps down too", () => {
+      const kg = [{ id: "xl", name: "Extra light", kg: 3 }, { id: "l", name: "Light", kg: 6 }, { id: "m", name: "Medium", kg: 10 }];
+      const ws = withBands(at(BANDROW, x3(null, 11), 12, 15, 3), [["xl", "l"]]);
+      const s = slotFor(run(all, { program: prog(BANDROW, 12, 15), workouts: ws, bands: kg }), BANDROW);
+      expect(s.reason.key).toBe("why.load.bandDown");
+      expect(s.next.bands).toEqual(["l"]);
+    });
+
+    it("the next band failed lately: a combination in between, else more reps on this band (no back and forth)", () => {
+      const kg = [{ id: "xl", name: "Extra light", kg: 3 }, { id: "l", name: "Light", kg: 6 }, { id: "m", name: "Medium", kg: 10 }];
+      const ws = withBands(at(BANDROW, x3(null, 15), 12, 15, 3), [["l"], ["m"], ["l"]]);
+      ws[1].exercises[0].sets = ws[1].exercises[0].sets.map(x => ({ ...x, reps: 3 }));
+      const s = slotFor(run(all, { program: prog(BANDROW, 12, 15), workouts: ws, bands: kg }), BANDROW);
+      expect(s.next.bands).toEqual(["xl", "l"]);
+      // without kg there is no combination to offer: more reps on Light
+      const plain = slotFor(run(all, { program: prog(BANDROW, 12, 15), workouts: withBands(at(BANDROW, x3(null, 15), 12, 15, 3), [["red"], ["blue"], ["red"]]).map((w, i) => (i === 1 ? { ...w, exercises: [{ ...w.exercises[0], sets: w.exercises[0].sets.map(x => ({ ...x, reps: 3 })) }] } : w)), bands: colours }), BANDROW);
+      expect(plain.reason.key).toBe("why.load.bandTooFar");
+      expect(plain.next.bands).toEqual(["red"]);
+      expect(plain.next.repMax).toBeGreaterThan(15);
+    });
+
+    it("a band jump waits for the top of the range, even for a beginner", () => {
+      const s = slotFor(run(all, { program: prog(BANDROW, 10, 20), workouts: withBands(at(BANDROW, x3(null, 16), 10, 20), [["red"]]), bands: colours, profile: home }), BANDROW);
+      expect(s.next.bands).toEqual(["red"]);
+      expect(s.reason.key).toBe("why.load.hold.reps");
+    });
+
+    it("bodyweight moves stuck under the range: the range starts where they are; very few reps suggest an easier variation", () => {
+      const PU = "Pushups";
+      const s = slotFor(run(all, { program: prog(PU, 8, 20), workouts: at(PU, x3(null, 6), 8, 20, 3), profile: home }), PU);
+      expect(s.reason.key).toBe("why.load.bwRangeDown");
+      expect([s.next.repMin, s.next.repMax]).toEqual([6, 20]);
+      const swapOf = (p: ReturnType<typeof run>) => p.swaps.find(x => x.exerciseId === PU)?.reason.key;
+      expect(swapOf(run(all, { program: prog(PU, 8, 20), workouts: at(PU, x3(null, 6), 8, 20, 3), profile: home }))).toBeUndefined();
+      const fewPlan = run(all, { program: prog(PU, 8, 20), workouts: at(PU, x3(null, 3), 8, 20, 3), profile: home });
+      expect(slotFor(fewPlan, PU).next.repMin).toBe(3);
+      expect(swapOf(fewPlan)).toBe("why.swap.bwEasier");
+    });
+
+    it("bodyweight without extra weight: the higher rep range waits for the top of the range (not mid-range)", () => {
+      const PU = "Pushups";
+      const mid = slotFor(run(all, { program: prog(PU, 8, 20), workouts: at(PU, x3(null, 14), 8, 20), profile: home, addedMax: () => 0 }), PU);
+      expect(mid.reason.key).toBe("why.load.hold.reps");
+      expect([mid.next.repMin, mid.next.repMax]).toEqual([8, 20]);
+      const top = slotFor(run(all, { program: prog(PU, 8, 20), workouts: at(PU, x3(null, 20), 8, 20), profile: home, addedMax: () => 0 }), PU);
+      expect(top.reason.key).toBe("why.load.bwReps");
+    });
+  });
+
+  describe("jumps follow strength", () => {
+    const one = (ex: string, sets: LogSpec["sets"], lo: number, hi: number, extra: Partial<LogSpec> = {}) =>
+      [workout(addDays(week(2), 1), [{ ex, sets, target: { repMin: lo, repMax: hi, rir: 2 }, ...extra }], { mesoWeek: 1 })];
+    const prog = (ex: string, lo: number, hi: number) => program([session("A", [{ ex, sets: 3, lo, hi }])], [0, null, null, null, null, null, null]);
+
+    it("plenty left at the top: two steps only while the bottom of the range stays reachable and the jump is at most 20%", () => {
+      // 6 kg × 20 with 5 left: about 11 kg max; 10 kg (+67%) would allow ~3 reps
+      const s = slotFor(run(all, { program: prog(CURL, 12, 20), workouts: one(CURL, x3(6, 20, 5), 12, 20), profile: profile({ dumbbellSteps: 2 }) }), CURL);
+      expect(s.next.weightKg).toBe(8);
+      expect(s.reason.key).toBe("why.load.up");
+      // a heavy cable row with plenty left still gets two increments (60 -> 65, +8%)
+      const row = slotFor(run(all, { program: prog(ROW, 8, 12), workouts: one(ROW, x3(60, 12, 5), 8, 12) }), ROW);
+      expect(row.next.weightKg).toBe(65);
+    });
+
+    it("nearly at the top with the planned reps in reserve: a small step up", () => {
+      const s = slotFor(run(all, { program: prog(LEGCURL, 10, 15), workouts: one(LEGCURL, [[40, 15, 2], [40, 15, 2], [40, 14, 2]], 10, 15) }), LEGCURL);
+      expect(s.next.weightKg).toBeGreaterThan(40);
+      // without RIR, every set must reach the top
+      const noRir = slotFor(run(all, { program: prog(LEGCURL, 10, 15), workouts: one(LEGCURL, [[40, 15], [40, 15], [40, 14]], 10, 15) }), LEGCURL);
+      expect(noRir.next.weightKg).toBe(40);
+    });
+
+    it("just moved up a step: a little under the range is expected, so hold and build reps (no bounce back down)", () => {
+      const ws = [
+        workout(addDays(week(1), 1), [{ ex: CURL, sets: x3(8, 15, 2), target: { repMin: 10, repMax: 15, rir: 2 } }], { mesoWeek: 1 }),
+        workout(addDays(week(2), 1), [{ ex: CURL, sets: x3(10, 8, 2), target: { repMin: 10, repMax: 15, rir: 2 } }], { mesoWeek: 2 }),
+      ];
+      const s = slotFor(run(all, { program: prog(CURL, 10, 15), workouts: ws, profile: profile({ dumbbellSteps: 2 }) }), CURL);
+      expect(s.next.weightKg).toBe(10);
+      expect(s.reason.key).toBe("why.load.hold.below");
+    });
+
+    it("asked for a weight they did not use and at the top again: the next suggestion goes past it", () => {
+      // asked 22.5 kg on a cable whose stack goes 20, 25: they did 20 × 12 again
+      const s = slotFor(run(all, { program: prog(PUSHDOWN, 8, 12), workouts: one(PUSHDOWN, x3(20, 12, 2), 8, 12, { target: { repMin: 8, repMax: 12, rir: 2, weightKg: 22.5 } }) }), PUSHDOWN);
+      expect(s.next.weightKg).toBe(25);
+      // asked nothing heavier: the usual step
+      const plain = slotFor(run(all, { program: prog(PUSHDOWN, 8, 12), workouts: one(PUSHDOWN, x3(20, 12, 2), 8, 12) }), PUSHDOWN);
+      expect(plain.next.weightKg).toBe(22.5);
+    });
+
+    it("lb dumbbells step 5 lb (gym dumbbells are 5 lb apart)", () => {
+      const lb = 0.45359237;
+      const s = slotFor(run(all, { program: prog(CURL, 10, 15), workouts: one(CURL, x3(20 * lb, 15, 2), 10, 15), profile: profile({ weightUnit: "lb" }) }), CURL);
+      expect(Math.round((s.next.weightKg ?? 0) / lb)).toBe(25);
+    });
+
+    it("back after a short break: when the small cut rounds away on a rack, the same weight with one more rep in reserve", () => {
+      const ws = [workout(addDays(week(1), 1), [{ ex: CURL, sets: x3(8, 12, 2), target: { repMin: 10, repMax: 15, rir: 2 } }], { mesoWeek: 1 })];
+      const s = slotFor(run(all, { program: prog(CURL, 10, 15), workouts: ws, profile: profile({ dumbbellSteps: 2 }), today: addDays(week(3), -1) }), CURL);
+      expect(s.next.weightKg).toBe(8);
     });
   });
 

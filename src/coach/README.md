@@ -21,7 +21,8 @@ All numbers live in [`config.ts`](config.ts); seasonal and calendar context is a
 | `deload.ts` | Early-deload detection |
 | `apply.ts`, `records.ts` | Writing accepted suggestions into the program; remembering rejections |
 | `explain.ts` | Reason → translated sentence (keys live in `src/i18n/messages-coach.ts`, EN + JA) |
-| `fixtures.ts`, `*.test.ts`, `golden/` | Tests: 90+ unit cases plus golden plans |
+| `fixtures.ts`, `*.test.ts`, `golden/` | Tests: 100+ unit cases plus golden plans |
+| `simulate.ts`, `sim-personas.ts` | Closed-loop simulation: simulated lifters train for months on what the coach prescribes; rules checked every week |
 
 ## Inputs
 
@@ -111,14 +112,17 @@ fewest sets for that muscle, then the exercise with the fewest sets, then the le
 from the exercise with the most sets. Limits: at most `maxSetsPerExercise` (6) per exercise, at least 2 for
 compounds / 1 for isolation, and never more than `sessionCap` (10) weighted hard sets for one muscle in one session.
 Sets that cannot be placed or removed are reported (`why.vol.unallocated` / `why.vol.unremovable`).
-Muscles are processed prime-movers first, so secondary credit (e.g. triceps from presses) is counted before the
-small muscles are planned.
+Every muscle's target is decided first, then sets are placed, cuts first (they make room). Adding prefers exercises
+that do not push another muscle they train past its own target (more quads go to leg extensions, not squats, when
+glutes are held) and never pushes another muscle past its MRV. Last, a muscle that shared exercises left above its
+target loses sets of its own exercises (bench adds triceps work, so fewer pushdowns), down to the minimums.
 
 ## 4. Load and reps per exercise
 
 Double progression with RIR correction:
 
-1. Joint pain 3: load -10% and a swap; joint pain 2: hold and a swap.
+1. Joint pain 3: load -10% and a swap; joint pain 2: hold and a swap, except well under the range (the load is too
+   much: one step lighter now) or stuck (see 3).
 2. Much harder than planned (reported RIR at least `rirGap` = 2 below the session's target, or difficulty 5 with
    any shortfall): back off 2.5% (5% when 3+ below).
 3. Below the rep range by `belowRangeRepsGap` (2) reps, or at RIR 0 and under range: back off 2.5%;
@@ -126,19 +130,36 @@ Double progression with RIR correction:
    `stuckBelowSessions` (3) sessions in a row: one whole increment (or one dumbbell) lighter, on a cut too
    (`why.load.back.stuck`): holding has not worked, and reps that never reach the range protect nothing. This also
    applies with joint pain 2 (lighter beats holding) and to bands (one band lighter, `why.load.bandDown`).
+   Bands far under the range (`belowRangeRepsGap`) go back right away to the last lighter band (or combination) they
+   did in range, else one step down (`why.load.bandBack`); a stuck combination steps down too. Bodyweight moves with
+   no weight to take off: after 3 sessions under the range, the range starts where they are (at least 3 reps,
+   `why.load.bwRangeDown`), and under 5 reps an easier variation is suggested (`why.swap.bwEasier`).
+   Just moved up a step (the session before was at the top, lighter) and a little under (up to `belowRangeRepsGap` + 2
+   reps): hold and build reps instead of bouncing back down. Every back-off is at least one whole increment (or one
+   dumbbell): a half step down is often a weight the stack or plates do not have.
    Any back-off that would cut more than `maxDropShare` (25%) of the weight (coarse home dumbbells: 4.5 -> 2 kg)
    keeps the weight and lowers the rep target to what is being done instead (`why.load.rangeDown`), unless joints hurt.
    A back-off that rounding cancels is reported as a hold, never as a back-off with the same weight.
 4. Progress the load:
    - every working set at the top of the range at (about) the target RIR: +1 increment, reps back to the bottom;
-   - RIR at least 2 above target: +2 increments ("bigger jump");
+   - nearly there (every set within one rep of the top, at least half at the top, RIR at or above target; RIR must be
+     logged): +1 increment unless that is a big jump;
+   - RIR at least 2 above target: +2 increments ("bigger jump"). Extra steps beyond one only while last session's
+     estimated 1RM says the bottom of the range is still reachable at the target RIR, and never more than
+     `bigJumpShare` (20%) in one go; a single step is always allowed (the next dumbbell can be +25%);
    - beginners: in range at the target RIR is enough (linear progression), unless the next weight is more than
      `bigJumpShare` (20%) heavier: then every set must reach the top first;
    - "too easy" (difficulty 1) +1 step, bulk +1 step when there was reserve; capped by experience
      (`maxLoadSteps`: beginner 2, intermediate 1, advanced 1, +1 when the reserve was large).
+   - the program asked for a heavier weight than they used that session (the prescribed weight is kept in the log's
+     target) and they reached the top again: the weight probably does not exist for them (22.5 lb on a stack that goes
+     20, 25), so the next suggestion goes one step past the one they did not use;
+   - a band, a higher rep range at the dumbbell or added-weight limit, and a band jump all wait for the top of the
+     range (never the beginner shortcut). When the next band already failed in the last 10 sessions: a combination in
+     between if kg are known, else more reps on the current band (`why.load.bandTooFar`).
 5. Otherwise: same weight, aim for one more rep (capped at the top of the range).
 
-Increments (`load.inc`, kg; `load.incLb` for lb users): barbell 2.5 (5 for lower-body lifts at >= 80 kg),
+Increments (`load.inc`, kg; `load.incLb` for lb users, where gym dumbbells are 5 lb apart): barbell 2.5 (5 for lower-body lifts at >= 80 kg),
 EZ bar / Smith 2.5, dumbbells 1 below 12 kg and 2 above, kettlebell 2, cable 2.5, machine 2.5 (5 above 100 kg),
 added load on bodyweight moves 2.5. Results are rounded to half an increment. Band-only exercises are logged by
 the user's own bands (Settings → My bands, lightest first): at the top of the range the coach moves to the next band in
@@ -164,6 +185,8 @@ Rests: at least the default for the exercise type (compound 2:30, isolation 1:30
 The rule is idempotent: accepting a longer rest never gets the same addition again next week.
 
 Exercises not done for more than 21 days (while other training continued) come back with the welcome-back reduction.
+Back after a short break, when that small cut rounds away (the next dumbbell down would be -25% for a planned -7%):
+same weight, one more rep in reserve.
 
 ## 4b. Exercises the user keeps skipping
 
@@ -204,6 +227,18 @@ pre-fills the target weight. Rejected raises are stored and suppress the same ra
 - `apply.test.ts`: applying, editing, swapping, remembering rejections; every reason key has EN and JA text.
 - `golden.test.ts`: full plans for fixed histories compared with `golden/*.json`. After an intentional rule change,
   run `UPDATE_GOLDEN=1 npx vitest run src/coach` and review the diff.
+- `simulate.test.ts`: the closed loop. Nine simulated lifters (`sim-personas.ts`: gym and home, beginner to advanced,
+  cut, lb, exact dumbbell lists, a rack that does not match the settings, bands, push-ups without added weight, no
+  RIR, rough RIR, achy joints, one painful exercise, skipped sessions, breaks), three random seeds each, 16-20 weeks.
+  Each lifter has a true strength per exercise that grows weekly (not on a cut), only lifts weights they own, does
+  reps to the target RIR with fatigue set to set, and logs RIR and feedback their way. The coach plans every week as
+  the app does (first week not applied). Rules checked every week: bounds; only owned dumbbells, bands and added
+  weight; no jump over 20% or one step, no cut over 26% or one step (deload, ramp and joint pain aside); a weight
+  never lost; volume +4 sets at most (not after a deload or break), never past MRV; no deload within 3 weeks of
+  another or right after a break; every reason has EN and JA text with all placeholders filled. Over the run: never
+  5 sessions in a row under the range with nothing changed; a lifter who got stronger lifts more (weight or reps)
+  at the end. More seeds: `SIM_SEEDS=10 npx vitest run src/coach/simulate.test.ts`. To follow one exercise week by
+  week, set `trace: "Bench"` on a persona.
 
 ## Notes about the logs themselves
 
