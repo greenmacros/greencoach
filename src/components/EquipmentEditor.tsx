@@ -3,7 +3,8 @@ import { useApp } from "../app-context";
 import type { Equipment, Profile } from "../db/types";
 import { PICKABLE, PRESETS, myEquipment, setupFor } from "../library/equipment";
 import type { EquipmentId } from "../library/types";
-import { DUMBBELL_STEP_CHOICES, cleanWeights, parseWeights, type DumbbellSteps } from "../library/dumbbells";
+import { DUMBBELL_STEP_CHOICES, type DumbbellSteps } from "../library/dumbbells";
+import DumbbellList from "./DumbbellList";
 import { fmtWeight, fromDisplayWeight } from "../lib/format";
 import Icon from "./Icon";
 import NumInput from "./NumInput";
@@ -18,12 +19,11 @@ export default function EquipmentEditor({ value, onChange }: { value: Value; onC
   const list = PICKABLE.filter(e => have.has(e));
   const set = (next: EquipmentId[]) => onChange({ ...value, myEquipment: next, equipment: setupFor(next) });
   const exact = Array.isArray(value.dumbbellSteps);
-  const [exactText, setExactText] = useState(() => (Array.isArray(value.dumbbellSteps) ? value.dumbbellSteps.map(w => fmtWeight(w, unit)).join(", ") : ""));
-  const exactList = cleanWeights(parseWeights(exactText).map(v => fromDisplayWeight(v, unit)));
+  // Kept while another step choice is picked, so switching back does not lose the list.
+  const [lastExact, setLastExact] = useState<number[]>(() => (Array.isArray(value.dumbbellSteps) ? value.dumbbellSteps : []));
   /** An exact list also sets the heaviest dumbbell (its top weight). */
-  const saveExact = (text: string) => {
-    setExactText(text);
-    const list = cleanWeights(parseWeights(text).map(v => fromDisplayWeight(v, unit)));
+  const saveExact = (list: number[]) => {
+    setLastExact(list);
     onChange({ ...value, dumbbellSteps: list, dumbbellMaxKg: list.length ? list[list.length - 1] : value.dumbbellMaxKg ?? null });
   };
   const toggle = (e: EquipmentId) => set(have.has(e) ? list.filter(x => x !== e) : PICKABLE.filter(x => x === e || have.has(x)));
@@ -66,17 +66,9 @@ export default function EquipmentEditor({ value, onChange }: { value: Value; onC
                 {s === null ? t("equip.dbStepsAny") : s === "mixed" ? t("equip.dbStepsMixed") : t("equip.dbStepsEvery", { n: fmtWeight(s as number, unit), u: unit })}
               </button>
             ))}
-            <button type="button" className="chip" aria-pressed={exact} onClick={() => !exact && saveExact(exactText)}>{t("equip.dbExact")}</button>
+            <button type="button" className="chip" aria-pressed={exact} onClick={() => !exact && saveExact(lastExact)}>{t("equip.dbExact")}</button>
           </div>
-          {exact && (
-            <label className="grid gap-1">
-              <span className="muted">{t("equip.dbExactLabel", { u: unit })}</span>
-              <textarea className="field" rows={3} inputMode="decimal" placeholder="2.5, 3.5, 4.5, 5, 5.5 …" value={exactText} onChange={e => saveExact(e.target.value)} />
-              <span className="muted text-xs">{exactList.length
-                ? t("equip.dbExactCount", { n: exactList.length, lo: fmtWeight(exactList[0], unit), hi: fmtWeight(exactList[exactList.length - 1], unit), u: unit })
-                : t("equip.dbExactHint")}</span>
-            </label>
-          )}
+          {exact && <DumbbellList value={value.dumbbellSteps as number[]} onChange={saveExact} />}
           <span className="muted text-xs">{t("equip.dbStepsHint")}</span>
         </div>
       )}

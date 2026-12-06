@@ -148,16 +148,41 @@ test("pick my equipment during setup; the library and the starting plan follow i
   await expect(page.getByRole("heading", { name: "My equipment" })).toBeVisible();
   await expect(page.getByRole("group", { name: "My equipment" }).getByRole("button", { name: "Bands" })).toHaveAttribute("aria-pressed", "true");
 
-  // adjustable dumbbells with uneven steps: type every weight (two sets together); the heaviest follows the list
+  // adjustable dumbbells with uneven steps: add every weight one at a time (two sets together); the heaviest follows the list
   await page.getByRole("button", { name: "Exact weights" }).click();
-  await page.getByRole("textbox", { name: /Every dumbbell weight you can use/ }).fill("5 7 9 11 13 15 19, 2.5 3.5 11.5 13.5 16");
+  const box = page.getByRole("textbox", { name: "Dumbbell weight to add (kg)" });
+  const add = async (w: string) => { await box.fill(w); await box.press("Enter"); };
+  await add("2,5"); // comma = decimal mark
+  await add("3.5");
+  await add("2.5");
+  await expect(page.getByText("2.5 kg is already in the list.")).toBeVisible();
+  await add("2.5 3");
+  await expect(page.getByText("One weight at a time, like 2.5 or 2,5.")).toBeVisible();
+  // a typo (25 for 2.5) asks first
+  await add("45");
+  await expect(page.getByText(/45 kg is far from your other weights/)).toBeVisible();
+  await page.getByRole("button", { name: "No, fix it" }).click();
+  // a series covers the regular part of a set
+  await page.getByRole("button", { name: "Add several at once" }).click();
+  await page.getByRole("textbox", { name: "From (kg)" }).fill("5");
+  await page.getByRole("textbox", { name: "to (kg)" }).fill("15");
+  await page.getByRole("textbox", { name: "every (kg)" }).fill("2");
+  await page.getByRole("textbox", { name: "every (kg)" }).press("Enter");
+  for (const w of ["19", "11.5", "13.5", "16"]) await add(w);
   await expect(page.getByText("12 weights, 2.5 to 19 kg. The coach only suggests these.")).toBeVisible();
+  await add("60");
+  await page.getByRole("button", { name: "Exact weights" }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/dumbbells.png", fullPage: false });
+  await page.getByRole("button", { name: "No, fix it" }).click();
+  await page.getByRole("button", { name: "Remove 16 kg" }).click();
+  await expect(page.getByText("11 weights, 2.5 to 19 kg. The coach only suggests these.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Heaviest dumbbell (kg, optional)" })).toHaveCount(0);
   await page.waitForTimeout(500); // the profile is saved in the background
   await page.reload();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("button", { name: "Exact weights" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("textbox", { name: /Every dumbbell weight you can use/ })).toHaveValue("2.5, 3.5, 5, 7, 9, 11, 11.5, 13, 13.5, 15, 16, 19");
+  const chips = await page.getByRole("button", { name: /^Remove .* kg$/ }).allTextContents();
+  expect(chips.map(c => c.trim())).toEqual(["2.5", "3.5", "5", "7", "9", "11", "11.5", "13", "13.5", "15", "19"]);
 });
 
 test("quick tour: shown once after setup, swipe through, replay from Settings", async ({ page }) => {
